@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Threading;
 using MessageBox = System.Windows.MessageBox;
 using ScanBridge.Common;
+using ScanBridge.Common.Ui;
 
 namespace ScanBridge.Setup;
 
@@ -27,6 +28,7 @@ public partial class SetupWindow : Window
     {
         _plan = plan;
         InitializeComponent();
+        ThemeManager.Apply(Resources); // dark tokens when Windows apps are in dark mode
 
         Title = $"{plan.ProductName} Setup";
         TitleText.Text = plan.ProductName;
