@@ -120,6 +120,7 @@ public sealed class JobSender
         {
             while (await _channel.ReadAsync(CancellationToken.None).ConfigureAwait(false) is { } frame)
             {
+                if (frame.Type == MessageType.Disconnect) break;
                 if (frame.Type == MessageType.FlowCredit)
                 {
                     _flow.Grant(Decode.Of(frame, FlowCreditMessage.Read).Frames);

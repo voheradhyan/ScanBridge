@@ -47,13 +47,12 @@ public sealed class PcSession
     public RecentJobs Recent { get; }
 
     /// <summary>
-    /// Answers the agent's handshake (it is the initiator). Returns false, having refused the
-    /// peer, when the key does not match or the protocol versions differ.
+    /// Answers the agent's handshake (it is the initiator): HELLO, then HELLO_ACK advertising what
+    /// this PC can do, then AUTH_RESULT(Ok). Capability check only, with no key on this hop; see
+    /// AgentHandshake for the trust model. Returns false when the peer's hello is wrong.
     /// </summary>
-    public static async Task<bool> AcceptAsync(
-        FrameChannel channel, byte[] key, uint sessionId, string machineName, CancellationToken ct)
+    public static async Task<bool> AcceptAsync(FrameChannel channel, string machineName, CancellationToken ct)
     {
-        var names = ProtocolNames.PrintBridge;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
 
@@ -69,27 +68,13 @@ public sealed class PcSession
             return false;
         }
 
-        byte[] nonce = ChannelAuth.NewNonce();
         await channel.SendAsync(
-            new HelloAckMessage(Wire.Version, PeerRole.PrintClient, machineName, nonce,
+            new HelloAckMessage(Wire.Version, PeerRole.PrintClient, machineName, ChannelAuth.NewNonce(),
                 PeerCapabilities.XpsDocuments | PeerCapabilities.FlowControl | PeerCapabilities.Cancellation),
             0, timeout.Token).ConfigureAwait(false);
-
-        Frame? authFrame = await channel.ReadAsync(timeout.Token).ConfigureAwait(false);
-        if (authFrame is not { Type: MessageType.Authenticate } auth) return false;
-        AuthenticateMessage presented = Decode(auth, AuthenticateMessage.Read);
-
-        byte[] expected = ChannelAuth.ComputeMac(key, initiator: true, names, peer.Nonce, nonce, sessionId);
-        bool ok = ChannelAuth.Verify(expected, presented.Mac);
-
-        byte[]? proof = ok
-            ? ChannelAuth.ComputeMac(key, initiator: false, names, peer.Nonce, nonce, sessionId)
-            : null;
-        await channel.SendAsync(
-            new AuthResultMessage(ok ? AuthStatus.Ok : AuthStatus.BadCredentials,
-                ok ? string.Empty : "Shared secret mismatch.", proof),
-            0, timeout.Token).ConfigureAwait(false);
-        return ok;
+        await channel.SendAsync(new AuthResultMessage(AuthStatus.Ok, string.Empty), 0, timeout.Token)
+            .ConfigureAwait(false);
+        return true;
     }
 
     /// <summary>Receives until the channel closes or <paramref name="ct"/> is cancelled.</summary>
@@ -231,7 +216,11 @@ public sealed class PcSession
         result = result with { JobId = job.Begin.JobId };
         Record(job.Begin, result.Status, result.PagesPrinted, result.Message);
 
-        try { await _channel.SendAsync(result, 0, CancellationToken.None).ConfigureAwait(false); }
+        try
+        {
+            using var brief = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await _channel.SendAsync(result, 0, brief.Token).ConfigureAwait(false);
+        }
         catch { /* the channel is gone; the outcome is still in Recent */ }
     }
 
