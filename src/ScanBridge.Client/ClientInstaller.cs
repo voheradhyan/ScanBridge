@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.Versioning;
 using System.Security.Principal;
 using Microsoft.Win32;
+using PrintBridge.Core;
 using ScanBridge.Common;
 
 namespace ScanBridge.Client;
@@ -20,22 +21,25 @@ namespace ScanBridge.Client;
 public static class ClientInstaller
 {
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string RunValueName = "ScanBridge";
 
-    /// <summary>Per user by default: %LocalAppData%\Programs\ScanBridge.</summary>
+    /// <summary>Per user by default: %LocalAppData%\Programs\RemoteBridge.</summary>
     public static string DefaultDirectory { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Programs", "RemoteBridge");
+
+    /// <summary>
+    /// Where ScanBridge-Client installed itself. An install migrates from here: the old Run key,
+    /// shortcuts and Apps &amp; Features entry are removed, and this folder is deleted once the
+    /// suite app is in place. ScanBridge's settings and secrets are elsewhere and are not touched.
+    /// </summary>
+    public static string LegacyDirectory { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Programs", "ScanBridge");
 
-    /// <summary>Where the Start Menu and Desktop shortcuts are called.</summary>
-    private const string ShortcutName = "ScanBridge";
-
-    /// <summary>The subkey under HKCU ...\Uninstall that Apps &amp; Features reads.</summary>
-    private const string UninstallKey = "ScanBridge";
-
-    /// <summary>Where Windows says this is installed, or null if it is not.</summary>
+    /// <summary>Where Windows says this is installed (the suite, or an older ScanBridge-Client), or null if it is not.</summary>
     public static string? InstalledDirectory() =>
-        AddRemovePrograms.InstalledLocation(UninstallKey, machineWide: false);
+        AddRemovePrograms.InstalledLocation(ClientInstallPlan.UninstallKey, machineWide: false)
+        ?? AddRemovePrograms.InstalledLocation(ClientInstallPlan.LegacyUninstallKey, machineWide: false);
 
     /// <summary>
     /// What the setup window shows and calls back into.
@@ -46,14 +50,16 @@ public static class ClientInstaller
     /// </summary>
     public static Setup.SetupPlan SetupPlan() => new()
     {
-        ProductName = "ScanBridge",
-        Summary = "Makes the scanner attached to this PC usable by applications running "
-                + "inside your Remote Desktop session.",
+        ProductName = "RemoteBridge Suite",
+        Summary = "Makes the scanner and printers attached to this PC usable by applications "
+                + "running inside your Remote Desktop session.",
         DefaultDirectory = DefaultDirectory,
         OffersStartWithWindows = true,
         RequiresElevation = false,
         ExistingInstall = InstalledDirectory,
-        ExistingVersion = () => AddRemovePrograms.InstalledVersion(UninstallKey, machineWide: false),
+        ExistingVersion = () =>
+            AddRemovePrograms.InstalledVersion(ClientInstallPlan.UninstallKey, machineWide: false)
+            ?? AddRemovePrograms.InstalledVersion(ClientInstallPlan.LegacyUninstallKey, machineWide: false),
 
         Install = (choices, writer) => Setup.SetupHost.Capturing(writer, () =>
             Install(choices.Directory, startNow: true,
@@ -87,7 +93,7 @@ public static class ClientInstaller
 
         try
         {
-            Console.WriteLine($"Installing ScanBridge to {target}");
+            Console.WriteLine($"Installing RemoteBridge Suite to {target}");
 
             // Before anything is written. The RDP add-in is loaded inside mstsc.exe whenever a
             // Remote Desktop session is open, and Windows will not replace a loaded image — so
@@ -107,45 +113,19 @@ public static class ClientInstaller
             StopRunningCopy();
 
             Directory.CreateDirectory(target);
-            string installedExe = Path.Combine(target, "ScanBridge.Client.exe");
-            CopySelf(installedExe);
+            string installedExe = Path.Combine(target, ClientInstallPlan.ProgramFileName);
 
-            // The RDP add-in, both bitnesses: mstsc.exe decides which it loads, not us.
-            foreach (string architecture in new[] { "x64", "x86" })
+            // Every rule about what gets installed, registered and migrated is in the plan, where
+            // it is tested; this only carries it out.
+            var run = new StepRunner(
+                RunningDirectory(),
+                desktopDescription: "Makes this PC's scanner and printers usable inside a Remote Desktop session");
+            foreach (InstallStep step in ClientInstallPlan.ForInstall(new ClientInstallPlan.Options(
+                         target, LegacyDirectory, startWithWindows, desktopShortcut,
+                         Environment.Is64BitOperatingSystem)))
             {
-                string resource = $"{architecture}/ScanBridge.DvcPlugin.dll";
-                if (!EmbeddedPayload.Contains(resource)) continue;
-
-                string file = Path.Combine(target, architecture, "ScanBridge.DvcPlugin.dll");
-                string hash = EmbeddedPayload.Extract(resource, file);
-                Console.WriteLine($"  rdp add-in   {file}  [{hash}]");
+                run.Execute(step);
             }
-
-            // The 32-bit scan host, which cannot be a role of this 64-bit application: a
-            // scanner driver's bitness decides the bitness of the process that loads it.
-            const string hostResource = "x86/ScanBridge.ScanHost.exe";
-            if (EmbeddedPayload.Contains(hostResource))
-            {
-                string file = Path.Combine(target, "x86", "ScanBridge.ScanHost.exe");
-                string hash = EmbeddedPayload.Extract(hostResource, file);
-                Console.WriteLine($"  32-bit host  {file}  [{hash}]");
-            }
-            else
-            {
-                Console.WriteLine("  32-bit host  not carried by this build; 32-bit-only scanner");
-                Console.WriteLine("               drivers will not be reachable.");
-            }
-
-            RegisterAddIn(target);
-
-            if (startWithWindows) RegisterAutoStart(installedExe);
-            else RemoveAutoStart(quiet: true);
-
-            CreateShortcuts(installedExe, desktopShortcut);
-
-            AddRemovePrograms.Register(UninstallKey, "ScanBridge", installedExe, target,
-                                       machineWide: false);
-            Console.WriteLine($"  listed in    Apps & Features as ScanBridge {AddRemovePrograms.Version}");
 
             if (PluginRegistration.PolicyBlockReason() is { } blocked)
             {
@@ -155,7 +135,7 @@ public static class ClientInstaller
 
             Console.WriteLine();
             Console.WriteLine("Installed. Reconnect your Remote Desktop session — mstsc.exe loads add-ins");
-            Console.WriteLine("when it connects, so a session that is already open will not see the scanner.");
+            Console.WriteLine("when it connects, so a session that is already open will not see the scanner or printer.");
 
             if (startNow) Process.Start(new ProcessStartInfo(installedExe) { UseShellExecute = true });
             return 0;
@@ -170,49 +150,14 @@ public static class ClientInstaller
 
     public static int Uninstall()
     {
-        int problems = 0;
-
         StopRunningCopy();
-        PluginRegistration.Unregister();
 
-        if (!RemoveAutoStart(quiet: false)) problems++;
+        var run = new StepRunner(RunningDirectory(), desktopDescription: string.Empty);
+        foreach (InstallStep step in ClientInstallPlan.ForUninstall(DefaultDirectory, LegacyDirectory))
+            run.Execute(step);
 
-        foreach (string link in new[] { Shortcuts.UserStartMenu(ShortcutName),
-                                        Shortcuts.UserDesktop(ShortcutName) })
-        {
-            if (Shortcuts.Remove(link)) Console.WriteLine($"  removed {link}");
-        }
-
-        AddRemovePrograms.Unregister(UninstallKey, machineWide: false);
-        Console.WriteLine("  removed the Apps & Features entry");
-
-        // The directory this process is running from cannot delete itself; say so rather than
-        // reporting a success that leaves files behind.
-        string here = Path.GetDirectoryName(Environment.ProcessPath ?? string.Empty) ?? string.Empty;
-        string installed = DefaultDirectory;
-
-        if (Directory.Exists(installed) &&
-            !string.Equals(Path.GetFullPath(here), Path.GetFullPath(installed),
-                           StringComparison.OrdinalIgnoreCase))
-        {
-            try
-            {
-                Directory.Delete(installed, recursive: true);
-                Console.WriteLine($"  removed {installed}");
-            }
-            catch (Exception ex)
-            {
-                Console.Error.WriteLine($"  {installed} could not be removed: {ex.Message}");
-                problems++;
-            }
-        }
-        else if (Directory.Exists(installed))
-        {
-            Console.WriteLine($"  {installed} is where this copy is running from; delete it once this exits.");
-        }
-
-        Console.WriteLine(problems == 0 ? "\nRemoved." : "\nRemoved, with the problems noted above.");
-        return problems == 0 ? 0 : 1;
+        Console.WriteLine(run.Problems == 0 ? "\nRemoved." : "\nRemoved, with the problems noted above.");
+        return run.Problems == 0 ? 0 : 1;
     }
 
     // ------------------------------------------------------------------ pieces
@@ -231,12 +176,13 @@ public static class ClientInstaller
     /// </summary>
     private static string? BlockedPayload(string target)
     {
-        var payload = new (string Resource, string Path)[]
+        var payload = new List<(string Resource, string Path)>();
+        foreach (string architecture in new[] { "x64", "x86" })
         {
-            ("x64/ScanBridge.DvcPlugin.dll", Path.Combine(target, "x64", "ScanBridge.DvcPlugin.dll")),
-            ("x86/ScanBridge.DvcPlugin.dll", Path.Combine(target, "x86", "ScanBridge.DvcPlugin.dll")),
-            ("x86/ScanBridge.ScanHost.exe",  Path.Combine(target, "x86", "ScanBridge.ScanHost.exe")),
-        };
+            foreach (string plugin in new[] { ClientInstallPlan.ScanPluginFile, ClientInstallPlan.PrintPluginFile })
+                payload.Add(($"{architecture}/{plugin}", Path.Combine(target, architecture, plugin)));
+        }
+        payload.Add(($"x86/{ClientInstallPlan.ScanHostFile}", Path.Combine(target, "x86", ClientInstallPlan.ScanHostFile)));
 
         foreach ((string resource, string path) in payload)
         {
@@ -261,7 +207,11 @@ public static class ClientInstaller
 
     private static void StopRunningCopy()
     {
-        foreach (Process process in Process.GetProcessesByName("ScanBridge.Client"))
+        // The suite app, and the ScanBridge-Client it replaces.
+        var running = Process.GetProcessesByName("RemoteBridge-Client")
+            .Concat(Process.GetProcessesByName("ScanBridge.Client"));
+
+        foreach (Process process in running)
         {
             try
             {
@@ -298,96 +248,189 @@ public static class ClientInstaller
         Console.WriteLine($"  program      {destination}");
     }
 
-    /// <summary>
-    /// Registers the add-in mstsc.exe loads. Which bitness that is depends on the Remote
-    /// Desktop client, not on us, so the path registered is the one matching this OS — a
-    /// 64-bit Windows runs the 64-bit mstsc.exe.
-    /// </summary>
-    private static void RegisterAddIn(string installDirectory)
-    {
-        string architecture = Environment.Is64BitOperatingSystem ? "x64" : "x86";
-        string plugin = Path.Combine(installDirectory, architecture, "ScanBridge.DvcPlugin.dll");
-
-        if (!File.Exists(plugin))
-        {
-            Console.Error.WriteLine($"  the add-in was not laid down at {plugin}; not registering it");
-            return;
-        }
-
-        PluginRegistration.Register(plugin);
-        Console.WriteLine($"  registered   HKCU\\{PluginRegistration.KeyPath}");
-    }
-
-    private static void RegisterAutoStart(string executable)
-    {
-        using RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKeyPath, writable: true)
-            ?? throw new InvalidOperationException("Cannot open the Run key.");
-
-        key.SetValue(RunValueName, $"\"{executable}\"", RegistryValueKind.String);
-        Console.WriteLine("  starts with Windows");
-    }
+    /// <summary>The folder this process is running from; it cannot delete itself.</summary>
+    private static string RunningDirectory() =>
+        Path.GetDirectoryName(Environment.ProcessPath ?? string.Empty) ?? string.Empty;
 
     /// <summary>
-    /// Removes the auto-start entry. Also called during an install where the user cleared that
-    /// option, so that re-running the installer can turn it off as well as on — an installer
-    /// whose checkboxes only work in one direction is worse than one with no checkboxes.
+    /// Carries out the plan's steps against the real machine, reporting each. Failures of
+    /// the non-essential kind (a shortcut, a folder that is still in use) are reported and counted
+    /// rather than thrown, so one of them does not abandon an install that has otherwise worked.
     /// </summary>
-    private static bool RemoveAutoStart(bool quiet)
+    private sealed class StepRunner(string runningDirectory, string desktopDescription)
     {
-        try
-        {
-            using RegistryKey? run = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
-            run?.DeleteValue(RunValueName, throwOnMissingValue: false);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            if (!quiet) Console.Error.WriteLine($"  could not remove the auto-start entry: {ex.Message}");
-            return false;
-        }
-    }
+        public int Problems { get; private set; }
 
-    /// <summary>
-    /// A Start Menu entry always, a Desktop one only if asked.
-    ///
-    /// The Start Menu is not optional because it is how somebody finds a program they installed
-    /// weeks ago; the desktop is a matter of taste. Neither failing is worth aborting an install
-    /// that has otherwise succeeded — the product works without them, it is just harder to
-    /// launch — so both are reported rather than thrown.
-    /// </summary>
-    private static void CreateShortcuts(string installedExe, bool desktopShortcut)
-    {
-        const string description = "Makes this PC's scanner usable inside a Remote Desktop session";
+        public void Execute(InstallStep step)
+        {
+            switch (step)
+            {
+                case CopyProgram copy:
+                    Directory.CreateDirectory(Path.GetDirectoryName(copy.Destination)!);
+                    CopySelf(copy.Destination);
+                    break;
 
-        try
-        {
-            string startMenu = Shortcuts.UserStartMenu(ShortcutName);
-            Shortcuts.Create(startMenu, installedExe, description);
-            Console.WriteLine($"  start menu   {startMenu}");
-        }
-        catch (Exception ex)
-        {
-            Console.Error.WriteLine($"  could not create the Start Menu shortcut: {ex.Message}");
+                case ExtractPayload extract:
+                    Extract(extract);
+                    break;
+
+                case RegisterAddIn add:
+                    RegisterWithRdpClient(add);
+                    break;
+
+                case UnregisterAddIn remove:
+                    new AddInRegistration(IdentityFor(remove.AddInName)).Unregister();
+                    Console.WriteLine($"  unregistered the {remove.AddInName} add-in");
+                    break;
+
+                case SetRunKey set:
+                {
+                    using RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKeyPath, writable: true)
+                        ?? throw new InvalidOperationException("Cannot open the Run key.");
+                    key.SetValue(set.ValueName, set.Command, RegistryValueKind.String);
+                    Console.WriteLine("  starts with Windows");
+                    break;
+                }
+
+                case RemoveRunKey remove:
+                    RemoveRunValue(remove.ValueName);
+                    break;
+
+                case CreateStartMenuShortcut link:
+                    CreateShortcut(Shortcuts.UserStartMenu(link.Name), link.Target, "start menu  ");
+                    break;
+
+                case CreateDesktopShortcut link:
+                    CreateShortcut(Shortcuts.UserDesktop(link.Name), link.Target, "desktop     ");
+                    break;
+
+                case RemoveShortcuts links:
+                    foreach (string file in new[] { Shortcuts.UserStartMenu(links.Name),
+                                                    Shortcuts.UserDesktop(links.Name) })
+                    {
+                        if (Shortcuts.Remove(file)) Console.WriteLine($"  removed {file}");
+                    }
+                    break;
+
+                case RemoveDesktopShortcut link:
+                    // Cleared on a re-install: take the old one away rather than leaving a
+                    // shortcut the user has just asked not to have.
+                    if (Shortcuts.Remove(Shortcuts.UserDesktop(link.Name)))
+                        Console.WriteLine("  removed the desktop shortcut");
+                    break;
+
+                case RegisterUninstallEntry entry:
+                    AddRemovePrograms.Register(entry.Key, entry.DisplayName, entry.Executable,
+                                               entry.Directory, machineWide: false);
+                    Console.WriteLine($"  listed in    Apps & Features as {entry.DisplayName} {AddRemovePrograms.Version}");
+                    break;
+
+                case RemoveUninstallEntry entry:
+                    AddRemovePrograms.Unregister(entry.Key, machineWide: false);
+                    break;
+
+                case DeleteDirectory delete:
+                    DeleteFolder(delete.Path);
+                    break;
+
+                default:
+                    throw new InvalidOperationException($"Unknown install step {step}.");
+            }
         }
 
-        string desktop = Shortcuts.UserDesktop(ShortcutName);
-
-        if (!desktopShortcut)
+        private void Extract(ExtractPayload extract)
         {
-            // Cleared on a re-install: take the old one away rather than leaving a shortcut the
-            // user has just asked not to have.
-            if (Shortcuts.Remove(desktop)) Console.WriteLine("  removed the desktop shortcut");
-            return;
+            if (!EmbeddedPayload.Contains(extract.Resource))
+            {
+                Console.WriteLine($"  not carried by this build: {extract.Resource}");
+                return;
+            }
+
+            string hash = EmbeddedPayload.Extract(extract.Resource, extract.Destination);
+            Console.WriteLine($"  payload      {extract.Destination}  [{hash}]");
         }
 
-        try
+        /// <summary>
+        /// Registers an add-in mstsc.exe loads. Which bitness that is depends on the Remote
+        /// Desktop client, not on us; the plan already chose the one matching this OS.
+        /// </summary>
+        private static void RegisterWithRdpClient(RegisterAddIn add)
         {
-            Shortcuts.Create(desktop, installedExe, description);
-            Console.WriteLine($"  desktop      {desktop}");
+            if (!File.Exists(add.PluginPath))
+            {
+                Console.Error.WriteLine($"  the {add.AddInName} add-in was not laid down at {add.PluginPath}; not registering it");
+                return;
+            }
+
+            var registration = new AddInRegistration(IdentityFor(add.AddInName));
+            registration.Register(add.PluginPath);
+            Console.WriteLine($"  registered   HKCU\\{registration.KeyPath}");
         }
-        catch (Exception ex)
+
+        private static ProductIdentity IdentityFor(string addInName)
         {
-            Console.Error.WriteLine($"  could not create the desktop shortcut: {ex.Message}");
+            if (addInName == ProductIdentity.ScanBridge.AddInName) return ProductIdentity.ScanBridge;
+            if (addInName == ProductIdentity.PrintBridge.AddInName) return ProductIdentity.PrintBridge;
+            throw new InvalidOperationException($"Unknown add-in '{addInName}'.");
+        }
+
+        private void RemoveRunValue(string name)
+        {
+            try
+            {
+                using RegistryKey? run = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
+                run?.DeleteValue(name, throwOnMissingValue: false);
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"  could not remove the auto-start entry '{name}': {ex.Message}");
+                Problems++;
+            }
+        }
+
+        /// <summary>
+        /// A shortcut failing is not worth aborting an install that has otherwise succeeded: the
+        /// product works without them, it is just harder to launch.
+        /// </summary>
+        private void CreateShortcut(string path, string target, string label)
+        {
+            try
+            {
+                Shortcuts.Create(path, target, desktopDescription);
+                Console.WriteLine($"  {label} {path}");
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"  could not create the shortcut {path}: {ex.Message}");
+            }
+        }
+
+        private void DeleteFolder(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+
+            // The directory this process is running from cannot delete itself; say so rather
+            // than reporting a success that leaves files behind.
+            if (string.Equals(Path.GetFullPath(runningDirectory).TrimEnd('\\'),
+                              Path.GetFullPath(directory).TrimEnd('\\'),
+                              StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine($"  {directory} is where this copy is running from; delete it once this exits.");
+                return;
+            }
+
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+                Console.WriteLine($"  removed {directory}");
+            }
+            catch (Exception ex)
+            {
+                // Typically an add-in still loaded by a Remote Desktop session. The new install
+                // does not depend on this folder, so it is reported and left for later.
+                Console.Error.WriteLine($"  {directory} could not be removed: {ex.Message}");
+                Problems++;
+            }
         }
     }
 }

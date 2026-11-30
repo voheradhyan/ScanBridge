@@ -13,6 +13,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="ScanBridge.Tests.Unit" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\ScanBridge.Protocol\ScanBridge.Protocol.csproj" />
     <ProjectReference Include="..\ScanBridge.Common\ScanBridge.Common.csproj" />
   </ItemGroup>

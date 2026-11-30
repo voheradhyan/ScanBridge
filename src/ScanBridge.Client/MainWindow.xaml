@@ -1,7 +1,8 @@
 <Window x:Class="ScanBridge.Client.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="ScanBridge" Height="660" Width="900" MinHeight="560" MinWidth="760"
+        xmlns:local="clr-namespace:ScanBridge.Client"
+        Title="RemoteBridge Suite" Height="660" Width="900" MinHeight="560" MinWidth="760"
         WindowStartupLocation="CenterScreen"
         Background="#F5F7FA"
         FontFamily="Segoe UI" FontSize="13"
@@ -120,6 +121,10 @@
         </Style>
     </Window.Resources>
 
+    <!-- Two halves of one suite. The Scan tab is the window as it was, unchanged; the Print tab
+         is new and brings its own theme (see PrintTab.xaml). -->
+    <TabControl x:Name="Tabs" BorderThickness="0" Padding="0">
+    <TabItem Header="Scan">
     <DockPanel>
 
         <!-- ============================ STATE, not branding ============================ -->
@@ -428,4 +433,9 @@
         </Grid>
 
     </DockPanel>
+    </TabItem>
+    <TabItem x:Name="PrintTabItem" Header="Print">
+        <local:PrintTab x:Name="PrintPane" />
+    </TabItem>
+    </TabControl>
 </Window>

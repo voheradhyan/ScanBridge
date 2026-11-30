@@ -5,6 +5,7 @@ using System.Runtime.Versioning;
 using System.Text;
 using System.Windows;
 using System.Windows.Media;
+using PrintBridge.Core;
 using ScanBridge.Agent;
 using ScanBridge.Common;
 using ScanBridge.Protocol;
@@ -47,9 +48,13 @@ public partial class MainWindow : Window
         Interval = TimeSpan.FromSeconds(5),
     };
 
-    public MainWindow(AgentHost host, ScanHostRunner runner)
+    public MainWindow(AgentHost host, ScanHostRunner runner, MainPrintViewModel? printViewModel)
     {
         InitializeComponent();
+
+        // Null when the print half could not start; scanning carries on without the tab.
+        if (printViewModel is null) PrintTabItem.Visibility = Visibility.Collapsed;
+        else PrintPane.Attach(printViewModel);
 
         _host = host;
         _runner = runner;

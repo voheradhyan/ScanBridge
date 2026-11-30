@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.Versioning;
 using System.Windows;
 using Forms = System.Windows.Forms;
+using PrintBridge.Core;
 using ScanBridge.Agent;
 using ScanBridge.Common;
 using CommonLog = ScanBridge.Common.Log;
@@ -28,6 +29,13 @@ public partial class App : System.Windows.Application
     private CancellationTokenSource? _shutdown;
     private MainWindow? _window;
     private Task? _agentTask;
+
+    // The PrintBridge half. Independent of the scan agent: a failure to start or run it is logged
+    // and shown, and never stops scanning.
+    private PrintAgentHost? _printHost;
+    private MainPrintViewModel? _printVm;
+    private Task? _printTask;
+    private Icon[] _stateIcons = Array.Empty<Icon>();
 
     private LanListener? _lanListener;
     private Task? _lanTask;
@@ -113,7 +121,7 @@ public partial class App : System.Windows.Application
     private static readonly string[] ConsoleRoles =
     {
         "--enumerate-once", "--pairing-code", "--headless", "--help", "-?", "/?",
-        "--install", "--uninstall", "--extract",
+        "--install", "--uninstall", "--extract", "--print-test-page",
     };
 
     [System.Runtime.InteropServices.DllImport("kernel32.dll")]
@@ -128,6 +136,7 @@ public partial class App : System.Windows.Application
             "--install" => ClientInstaller.Install(ValueAfter(args, "--to")),
             "--uninstall" => ClientInstaller.Uninstall(),
             "--extract" => ExtractPayload(ValueAfter(args, "--extract")),
+            "--print-test-page" => PrintRuntime.RunTestPageCommand(),
             "--help" or "-?" or "/?" => PrintUsage(),
             _ => ScanBridge.Agent.Program.RunAsync(args).GetAwaiter().GetResult(),
         };
@@ -176,16 +185,19 @@ public partial class App : System.Windows.Application
     private static int PrintUsage()
     {
         Console.WriteLine($"""
-            ScanBridge — the half that runs on the PC with the scanner.
+            RemoteBridge Suite — the half that runs on your PC.
 
-            Makes this PC's scanner usable by applications running in your Remote Desktop
-            session on a server.
+            Makes this PC's scanner and printers usable by applications running in your
+            Remote Desktop session on a server. ScanBridge is the scanner half, PrintBridge
+            the printer half.
 
               --install [--to <folder>]  install for the current user and start it
                                          (default: {ClientInstaller.DefaultDirectory})
               --uninstall                remove it
               --enumerate-once           list the scanners this PC can see, then exit
               --pairing-code             print the code that pairs this PC with a session
+              --print-test-page          print a test page on the printer PrintBridge would use
+                                         (exit code 0 when it was printed, 1 otherwise)
               --extract <folder>         write out the carried files and their hashes
               --help                     this text
 
@@ -355,7 +367,9 @@ public partial class App : System.Windows.Application
                 }
             });
 
-            _window = new MainWindow(_host, runner);
+            StartPrintHalf();
+
+            _window = new MainWindow(_host, runner, _printVm);
             CreateTrayIcon();
 
             WarnIfPolicyBlocksTheAddIn();
@@ -369,6 +383,57 @@ public partial class App : System.Windows.Application
             MessageBox.Show($"ScanBridge could not start:\n\n{ex.Message}",
                             "ScanBridge", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
+        }
+    }
+
+    /// <summary>
+    /// Brings up the PrintBridge session host and the Print tab's view model. Every step is
+    /// contained: if any of it fails, scanning carries on and the Print tab is hidden.
+    /// </summary>
+    private void StartPrintHalf()
+    {
+        try
+        {
+            PrintLog.Initialize();
+            var recent = new RecentJobs();
+            var catalog = PrintRuntime.Catalog;
+            string config = PrintRuntime.ConfigPath;
+
+            var host = new PrintAgentHost(
+                ProductIdentity.PrintBridge, PrintRuntime.PrintJobAsync, recent,
+                target: () => PrintTarget.Info(catalog, config));
+            _printHost = host;
+
+            var vm = new MainPrintViewModel(
+                catalog, config, host, recent, PrintRuntime.PrintTestPageAsync,
+                targetSaved: () => _ = host.AnnounceTargetAsync(CancellationToken.None));
+            vm.Changed += () => _ = Dispatcher.BeginInvoke(UpdateTrayState);
+            _printVm = vm;
+
+            CancellationToken stop = _shutdown!.Token;
+            _printTask = Task.Run(async () =>
+            {
+                try
+                {
+                    await host.RunAsync(stop).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (Exception ex)
+                {
+                    PrintLog.Logger.Fatal(ex, "The PrintBridge host stopped.");
+                    _ = Dispatcher.BeginInvoke(() => _trayIcon?.ShowBalloonTip(
+                        10_000, "RemoteBridge", "Printing from your remote session is unavailable: " + ex.Message,
+                        Forms.ToolTipIcon.Warning));
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            CommonLog.Logger.Error(ex, "PrintBridge could not start; scanning is unaffected.");
+            PrintLog.Logger.Error(ex, "PrintBridge could not start.");
+            _printVm = null;
         }
     }
 
@@ -395,15 +460,76 @@ public partial class App : System.Windows.Application
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => ExitApplication());
 
+        Icon baseIcon = LoadTrayIcon();
+        _stateIcons = BuildStateIcons(baseIcon);
+
         _trayIcon = new Forms.NotifyIcon
         {
-            Icon = LoadTrayIcon(),
+            Icon = baseIcon,
             Visible = true,
-            Text = "ScanBridge",
+            Text = "RemoteBridge",
             ContextMenuStrip = menu,
         };
+        UpdateTrayState();
 
         _trayIcon.DoubleClick += (_, _) => ShowWindow();
+    }
+
+    /// <summary>
+    /// The tray icon for each print state: the application icon with a small status dot in the
+    /// corner (none when not connected). Drawn rather than shipped, so there is nothing to go
+    /// missing from an install and the dot colours match the theme's status colours.
+    /// </summary>
+    private static Icon[] BuildStateIcons(Icon baseIcon)
+    {
+        var icons = new Icon[4];
+        Color?[] dots = { null, Color.FromArgb(0x0B, 0x6B, 0x5D), Color.FromArgb(0x21, 0x4A, 0x8C), Color.FromArgb(0xB4, 0x23, 0x18) };
+
+        for (int i = 0; i < icons.Length; i++)
+        {
+            if (dots[i] is not { } dot) { icons[i] = baseIcon; continue; }
+
+            try
+            {
+                using Bitmap bitmap = baseIcon.ToBitmap();
+                using (Graphics g = Graphics.FromImage(bitmap))
+                {
+                    int d = Math.Max(6, bitmap.Width / 2);
+                    var area = new Rectangle(bitmap.Width - d, bitmap.Height - d, d, d);
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    using var ring = new SolidBrush(Color.White);
+                    using var fill = new SolidBrush(dot);
+                    g.FillEllipse(ring, area);
+                    g.FillEllipse(fill, Rectangle.Inflate(area, -1, -1));
+                }
+
+                IntPtr handle = bitmap.GetHicon();
+                try { icons[i] = (Icon)Icon.FromHandle(handle).Clone(); }
+                finally { DestroyIcon(handle); }
+            }
+            catch (Exception)
+            {
+                icons[i] = baseIcon; // a plain icon is better than none
+            }
+        }
+
+        return icons;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool DestroyIcon(IntPtr handle);
+
+    /// <summary>Shows the print state on the tray icon and its tooltip. Call on the UI thread.</summary>
+    private void UpdateTrayState()
+    {
+        if (_trayIcon is null || _printVm is null || _stateIcons.Length != 4) return;
+
+        TrayState state = _printVm.State;
+        _trayIcon.Icon = _stateIcons[(int)state];
+
+        // NotifyIcon.Text is limited to 63 characters.
+        string text = "RemoteBridge: " + MainPrintViewModel.Describe(state);
+        _trayIcon.Text = text.Length <= 63 ? text : text[..63];
     }
 
     /// <summary>
@@ -485,6 +611,7 @@ public partial class App : System.Windows.Application
         {
             _agentTask?.Wait(TimeSpan.FromSeconds(3));
             _lanTask?.Wait(TimeSpan.FromSeconds(3));
+            _printTask?.Wait(TimeSpan.FromSeconds(3));
         }
         catch (AggregateException)
         {
@@ -492,6 +619,8 @@ public partial class App : System.Windows.Application
         }
 
         _host?.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(3));
+        _printVm?.Dispose();
+        _printHost?.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(3));
         _shutdown?.Dispose();
 
         _showWindowListener?.Cancel();
@@ -507,6 +636,7 @@ public partial class App : System.Windows.Application
 
         CommonLog.Logger.Information("Agent stopped.");
         CommonLog.Shutdown();
+        PrintLog.Shutdown();
 
         base.OnExit(e);
     }
