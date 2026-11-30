@@ -410,6 +410,17 @@ public partial class App : System.Windows.Application
             vm.Changed += () => _ = Dispatcher.BeginInvoke(UpdateTrayState);
             _printVm = vm;
 
+            // A failed job also gets a balloon, not just a dot on the icon (spec 6.3). Recent.Changed
+            // fires once per finished job, newest first.
+            recent.Changed += () =>
+            {
+                if (recent.Items.FirstOrDefault() is { } job && FailureBalloon.TextFor(job) is { } text)
+                {
+                    _ = Dispatcher.BeginInvoke(() =>
+                        _trayIcon?.ShowBalloonTip(10_000, FailureBalloon.Title, text, Forms.ToolTipIcon.Warning));
+                }
+            };
+
             CancellationToken stop = _shutdown!.Token;
             _printTask = Task.Run(async () =>
             {
