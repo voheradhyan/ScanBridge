@@ -18,3 +18,4 @@ obj/
 
 # Logs produced while testing locally
 *.log
+.superpowers/
