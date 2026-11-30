@@ -13,6 +13,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="System.IO.Pipelines" Version="8.0.0" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
   </ItemGroup>
 
@@ -23,6 +24,7 @@
     <ProjectReference Include="..\..\src\ScanBridge.Rdp\ScanBridge.Rdp.csproj" />
     <ProjectReference Include="..\..\src\PrintBridge.Server\PrintBridge.Server.csproj" />
     <ProjectReference Include="..\..\src\PrintBridge.Core\PrintBridge.Core.csproj" />
+    <ProjectReference Include="..\..\src\PrintBridge.SessionAgent\PrintBridge.SessionAgent.csproj" />
   </ItemGroup>
 
 </Project>
