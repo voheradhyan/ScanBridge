@@ -8,7 +8,7 @@ Scanner redirection over RDP. A scanner physically attached to your Windows PC b
 by applications running inside a Remote Desktop session on a Windows Server — with no step
 where you scan locally, save a PDF and upload it.
 
-Functionally comparable to TSScan, built from scratch.
+Built from scratch for Windows Server Remote Desktop Services.
 
 ```
 [ Physical scanner ]
@@ -185,7 +185,7 @@ use `mstsc.exe` underneath and work fine.
 **Windows Fax and Scan and the Windows Scan app will not see the scanner.** They are WIA-only,
 and a virtual WIA device needs a Microsoft-attested driver signature (EV certificate +
 Partner Center account). Every TWAIN application — Acrobat, ERP, document management, ABBYY,
-NAPS2, IrfanView — works. TSScan has the same boundary.
+NAPS2, IrfanView — works. The same boundary applies to any scanner redirection without a signed WIA driver.
 
 Both are explained in `docs/01-FEASIBILITY.md`.
 

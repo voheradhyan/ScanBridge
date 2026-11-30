@@ -42,7 +42,7 @@ Each row says what would most likely break first, so a failure can be recognised
 | | Why |
 |---|---|
 | Microsoft Store "Windows App" / MSRDC, FreeRDP, Royal TS, Jump Desktop | They do not load RDP add-ins. There is no workaround; `mstsc.exe`, RemoteApp and RDWeb are fine. |
-| Windows Fax and Scan, the Windows Scan app | WIA-only. A virtual WIA device needs a Microsoft-attested driver signature (EV certificate and a Partner Center account). Every TWAIN application works. TSScan has the same boundary. |
+| Windows Fax and Scan, the Windows Scan app | WIA-only. A virtual WIA device needs a Microsoft-attested driver signature (EV certificate and a Partner Center account). Every TWAIN application works. This is a limit of the Windows driver-signing rules, not of ScanBridge. |
 | macOS or Linux clients | The client half is Windows-specific: DPAPI, WTS, named pipes, and an `mstsc.exe` add-in. |
 | Scanning *to* a server-side scanner | Backwards from this product's purpose. |
 

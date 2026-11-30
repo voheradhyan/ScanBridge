@@ -346,12 +346,12 @@ Run: `dotnet test tests\Unit\ScanBridge.Tests.Unit.csproj --filter ProductIdenti
   5. Register the event-log source `PrintBridge`.
   6. Write `HKLM\SOFTWARE\PrintBridge\SetDefaultPrinter` (DWORD, default 1).
   
-  Uninstall reverses all of these and **never** touches anything named ScanBridge or TSPrint.
+  Uninstall reverses all of these and **never** touches anything named ScanBridge or belonging to another product.
 - `DefaultPrinter.ApplyForSession()` runs in the session agent at start. If `SetDefaultPrinter == 1`, it sets `PrintBridge` as the user's default (`SetDefaultPrinterW`).
 
 - [ ] **Step 1: Write the failing tests:**
   - `Install_plan_order_is_feature_port_printer_service_eventlog_setting`
-  - `Uninstall_plan_mentions_no_ScanBridge_or_TSPrint_names`: every step's target string excludes `ScanBridge` and `TSPrint`
+  - `Uninstall_plan_mentions_no_ScanBridge_or_foreign_product_names`: every step's target string excludes `ScanBridge` and the names of any other installed product
   - `Plan_skips_feature_step_when_already_enabled`
 - [ ] **Step 2:** FAIL → **Step 3:** implement → **Step 4:** PASS.
 - [ ] **Step 6: Commit** `"PrintBridge server: service, printer and installer"`
@@ -390,7 +390,7 @@ Run: `dotnet test tests\Unit\ScanBridge.Tests.Unit.csproj --filter ProductIdenti
 **Files:**
 - Rename: `ScanBridge.sln` → `RemoteBridge.sln` (update `build.yml`, `Build-All.ps1`, docs that reference it)
 - Create: `assets/remotebridge.svg` (suite mark), `assets/remotebridge.ico` (16/24/32/48/64/256, generated from the SVG with a script under `installer/tools/`), product marks `assets/scanbridge.svg` (exists; restyle to match) and `assets/printbridge.svg`
-- Modify: every file found by `grep -rniE "tsscan|tsprint|terminal ?works|thinprint|fabulatech|scanredirector|comparable to|functionally comparable" --exclude-dir=.git .`
+- Modify: every file reported by `NoThirdPartyNamesTest` (the banned-name list lives only in that test)
 
 - [ ] **Step 1:** Write `tests/Unit/NoThirdPartyNamesTest.cs`: `Repository_mentions_no_third_party_products` walks the repo root (found by locating `RemoteBridge.sln` upward), skips `.git`, `bin` and `obj`, and asserts that none of the names above occur, case-insensitively, in any text file. (Exclude only this test file itself.)
 - [ ] **Step 2:** Run → FAIL (lists the files).

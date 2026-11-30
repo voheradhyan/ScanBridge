@@ -9,10 +9,10 @@ PrintBridge is ScanBridge in the other direction. An application running inside 
 Desktop session on a Windows Server prints, and the pages come out of a printer attached to
 the user's own PC.
 
-**Why:** to stop paying for TSPrint. Some of the servers involved (physical servers) also have
-no TSPrint-like product today. Success means users can drop TSPrint and lose nothing they used.
+**Why:** to stop paying for a commercial print-redirection product the owner currently uses. Some of the servers
+involved (physical servers) have no such product today. Success means users can drop it and lose nothing they used.
 
-The owner chose TSPrint's core mode only: **print to the PC's printer, no dialog on the server.**
+The owner chose that product's core mode only: **print to the PC's printer, no dialog on the server.**
 On top of that the PC gets a client app, like ScanBridge's, where the user chooses which local
 printer receives the jobs and edits that printer's settings.
 
@@ -36,8 +36,8 @@ printer receives the jobs and edits that printer's settings.
 
 ## 3. Non-goals (for this version)
 
-- No printer-picker dialog on the PC per job (TSPrint "Printer" mode).
-- No "open as PDF on the PC" (TSPrint "PDF" mode). The design should not block adding it later.
+- No printer-picker dialog on the PC per job (the commercial product's "Printer" mode).
+- No "open as PDF on the PC" (the commercial product's "PDF" mode). The design should not block adding it later.
 - No mirroring of every local printer onto the server by name.
 - No per-job settings chosen from inside the server application beyond what the XPS driver
   carries (see §6.4). The PC-side settings are the source of truth.
@@ -147,8 +147,8 @@ result. The direction is the reverse of scanning, but it uses the same machinery
   Windows spooler already keeps its own `.SPL` for every printer anyway. This goes in the
   security doc.)*
 - **Default printer:** the session agent sets PrintBridge as the user's default printer at
-  logon, as TSPrint does. A per-server setting turns this off. *(My call.)* Its printer name and
-  port do not clash with TSPrint's, so both can be installed side by side during the switch-over.
+  logon, as the existing product does. A per-server setting turns this off. *(My call.)* Its printer name and
+  port do not clash with the existing product's, so both can be installed side by side during the switch-over.
 
 ### 6.3 Server service and session agent
 
@@ -168,11 +168,11 @@ per session spawned as the user, pipe ACL limited to that user's SID, `PIPE_REJE
 
 ### 6.4 Settings: who wins
 
-- The PC-side settings (§2.3) are applied to every job. This matches TSPrint Default mode.
+- The PC-side settings (§2.3) are applied to every job. This matches the existing product's default mode.
 - The document's own page size and orientation are kept unless the user set an override on
   the PC. The XPS file carries per-page size, so mixed-size documents stay correct.
 - Per-page tray or duplex choices made inside the server app are **not** carried over. The PC
-  settings win, the same as TSPrint's default mode. *(My call. Merging app-side PrintTickets
+  settings win, the same as the existing product's default mode. *(My call. Merging app-side PrintTickets
   with a different printer's capabilities is unreliable, and can be added later if missed.)*
 - "Copies" on the PC multiplies whatever the app asked for. *(Builder's call: if the XPS job
   already carries a copy count, honour it and multiply.)*
@@ -313,7 +313,7 @@ and added branding work. These decisions are the owner's:
     passed explicitly to PrintBridge code rather than set process-wide. Static helpers keep
     defaulting to ScanBridge.
 - **No third-party product or company names anywhere in the repo.** Competitor names,
-  "comparable to" lines and vendor-lineage notes are removed. Microsoft/Windows technology names
+  comparison lines and vendor-lineage notes are removed. Microsoft/Windows technology names
   (RDP, TWAIN, WIA, XPS, mstsc) and the host applications used in testing (NAPS2, Acrobat)
   stay, since they describe compatibility, not origin.
 - **Professional look.** The tray app and both setup windows are redesigned (via the
