@@ -79,10 +79,14 @@ Open **Print Management** or run `Get-PrintJob -PrinterName PrintBridge` on the 
 | Status text | Meaning | Do |
 |---|---|---|
 | `PrintBridge: your PC is not connected` | No connected session for that user, or the channel is down, for 60 seconds | Reconnect with `mstsc.exe`, check the tray app is running, print again |
-| `PrintBridge: the server could not tell whose job this is` | The server could not match the job to exactly one logged-on user, so it refused rather than guess | See "Ambiguous capture" below |
+| `PrintBridge: the server could not tell whose job this is` | One job was printing but its user did not match exactly one logged-on user, so the server refused rather than guess | See "Ambiguous capture" below |
 | `PrintBridge: the server could not capture the job` | Reading the job from the port failed | See the service log; check free disk space under `%ProgramData%` |
 | `PrintBridge: could not deliver the job to your PC` | The channel dropped mid-transfer | Reconnect and print again |
 | Printing, not moving | The service is not reading the port | Start the PrintBridge service; check the buffer folder is writable by SYSTEM |
+
+When several jobs (or none) are printing at the moment bytes arrive, the server cannot name a job to
+fail. Nothing is delivered, no status text is set, and the only trace is an event-log entry; the
+job may simply sit or error in the queue. Look in the Application event log, source `PrintBridge`.
 
 A stuck job can be cleared with `Get-PrintJob -PrinterName PrintBridge | Remove-PrintJob`. Leftover
 files in `%ProgramData%\PrintBridge\spool` are swept whenever the service starts.
