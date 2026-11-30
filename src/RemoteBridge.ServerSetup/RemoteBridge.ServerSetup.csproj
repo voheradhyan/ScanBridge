@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- RemoteBridge-Server.exe: the one thing an administrator downloads for the server half of the
+       suite. It carries ScanBridge-Server.exe and PrintBridge-Server.exe and runs each engine's own
+       install and uninstall switches; it installs nothing itself, so the two engines cannot drift from what
+       they do when run alone.
+
+       An administrator manifest is right here, unlike in the engines: this executable is never started
+       as a session agent, only by a person who is about to change the machine. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AssemblyName>RemoteBridge-Server</AssemblyName>
+    <RootNamespace>RemoteBridge.ServerSetup</RootNamespace>
+    <PlatformTarget>x64</PlatformTarget>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AssemblyTitle>RemoteBridge Server</AssemblyTitle>
+    <Product>RemoteBridge Suite</Product>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\assets\remotebridge.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <!-- The two engines, published by installer\Build-All.ps1 into build\engines before this is built.
+       Conditional so a plain "dotnet build" compiles; Engines.Extract then says exactly what is
+       missing. Published single-file and self-contained, as the engines ship on their own. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\build\engines\ScanBridge-Server.exe"
+                      Condition="Exists('..\..\build\engines\ScanBridge-Server.exe')"
+                      LogicalName="RemoteBridge.Engine/ScanBridge-Server.exe" />
+    <EmbeddedResource Include="..\..\build\engines\PrintBridge-Server.exe"
+                      Condition="Exists('..\..\build\engines\PrintBridge-Server.exe')"
+                      LogicalName="RemoteBridge.Engine/PrintBridge-Server.exe" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ScanBridge.Setup\ScanBridge.Setup.csproj" />
+    <ProjectReference Include="..\ScanBridge.Common\ScanBridge.Common.csproj" />
+  </ItemGroup>
+
+</Project>

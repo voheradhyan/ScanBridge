@@ -66,8 +66,14 @@
     <!-- Choices -->
     <StackPanel x:Name="ChoicesPanel" Margin="24,20,24,4">
 
-      <TextBlock Text="Install to" Style="{StaticResource Rb.Subtitle}" FontSize="13" Margin="0,0,0,6"/>
-      <Grid>
+      <StackPanel x:Name="ComponentsPanel" Visibility="Collapsed" Margin="0,0,0,18">
+        <TextBlock Text="Install" Style="{StaticResource Rb.Subtitle}" FontSize="13" Margin="0,0,0,6"/>
+        <CheckBox x:Name="ScanningCheck" Content="Scanning (ScanBridge)" IsChecked="True"/>
+        <CheckBox x:Name="PrintingCheck" Content="Printing (PrintBridge)" Margin="0,10,0,0" IsChecked="True"/>
+      </StackPanel>
+
+      <TextBlock x:Name="FolderLabel" Text="Install to" Style="{StaticResource Rb.Subtitle}" FontSize="13" Margin="0,0,0,6"/>
+      <Grid x:Name="FolderRow">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>

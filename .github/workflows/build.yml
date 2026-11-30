@@ -13,9 +13,11 @@ on:
 # installer\Build-All.ps1 is the real build. In order, it: checks every TWAIN constant against
 # NAPS2's NTwain.dll (a real TWAIN implementation outside this repository), builds the native
 # TWAIN data source and DVC plugin in both bitnesses, builds and tests the managed solution,
-# runs the native transport test, packs two single-file installers, confirms each one actually
-# carries its embedded payload, and — the step that matters most — asks a genuine twaindsm.dll
+# runs the native transport test, packs the two single-file suite executables (RemoteBridge-Server.exe
+# and RemoteBridge-Client.exe), confirms each one actually carries its embedded payload, and — the step that matters most — asks a genuine twaindsm.dll
 # to discover the freshly built data source.
+#
+# The `package` job below runs Build-All.ps1 -SkipTests, so build\dist is produced and checked in CI.
 #
 # Two of those cannot happen in a hosted runner, and this workflow does not attempt to fake
 # either one:
@@ -144,3 +146,29 @@ jobs:
       - name: Check the PrintBridge DVC plugin carries its own channel name, x86
         shell: cmd
         run: findstr /C:"PrintBridge" build\x86\PrintBridge.DvcPlugin.dll
+
+  package:
+    name: Package the suite (build\dist) and check what ships
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      # installer\Build-All.ps1 is the only thing that produces build\dist, so this is where the
+      # dist is checked. Tests are skipped: the managed and native jobs above already run them.
+      # The build itself needs the native DLLs, so it runs the native build too.
+      - name: Build everything and pack build\dist
+        shell: pwsh
+        run: .\installer\Build-All.ps1 -SkipTests
+
+      # build\dist holds exactly RemoteBridge-Server.exe and RemoteBridge-Client.exe, and
+      # RemoteBridge-Client.exe --extract lists all four plugin DLLs. Build-All.ps1 runs the same
+      # script; it is a step of its own here so a failure is named in the run rather than buried
+      # in the build's output.
+      - name: Check build\dist holds exactly the two suite executables and the client carries all four plugins
+        shell: pwsh
+        run: .\installer\Check-Dist.ps1

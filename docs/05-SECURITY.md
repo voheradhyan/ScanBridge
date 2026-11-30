@@ -73,7 +73,7 @@ AUTH_RESULT   ok / bad credentials / version mismatch
 
 | Component | Runs as | Why |
 |---|---|---|
-| `ScanBridge.Client` (tray) | Interactive user, **not elevated** | Only needs the user's own scanners and an HKCU registration |
+| `RemoteBridge-Client` (tray) | Interactive user, **not elevated** | Only needs the user's own scanners and an HKCU registration |
 | `ScanHost` | Interactive user | Isolates vendor drivers |
 | `ScanBridge.SessionAgent` | The logged-on user, in their session | Must be in-session for the WTS channel |
 | `ScanBridge.Server` | LocalSystem | Needs `SeTcbPrivilege` for `WTSQueryUserToken` / `CreateProcessAsUser`. Handles no scan data. |

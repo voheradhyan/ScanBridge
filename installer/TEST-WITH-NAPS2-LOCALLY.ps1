@@ -69,7 +69,7 @@ if ($Remove) {
 }
 
 # The tray app owns the scanner; without it the loopback agent has nothing to talk to.
-if (-not (Get-Process -Name 'ScanBridge.Client' -ErrorAction SilentlyContinue)) {
+if (-not (Get-Process -Name 'RemoteBridge-Client' -ErrorAction SilentlyContinue)) {
     throw "The ScanBridge tray app is not running. Start it, then run this again."
 }
 

@@ -19,13 +19,13 @@
 ║   │   • strip-wise memory transfer             │                             ║
 ║   └───────────────────┬────────────────────────┘                             ║
 ║                       │ anonymous pipe (parent/child)                        ║
-║   x64 is a role of ScanBridge-Client.exe (--scan-host); x86 ships as      ║
+║   x64 is a role of RemoteBridge-Client.exe (--scan-host); x86 ships as      ║
 ║   a separate file, because a driver's bitness decides the process that       ║
 ║   can load it, and there is no in-process bitness bridge                     ║
 ║                       │                                                      ║
 ║                       ▼                                                      ║
 ║   ┌────────────────────────────────────────────┐                             ║
-║   │ ScanBridge-Client.exe  (tray, WPF)      │                             ║
+║   │ RemoteBridge-Client.exe  (tray, WPF)      │                             ║
 ║   │   • scanner registry     • per-page encode │                             ║
 ║   │   • encode JPEG/G4/PNG   • config, logs    │                             ║
 ║   │   • diagnostics          • RDP watcher     │                             ║
@@ -65,9 +65,10 @@
 ╚══════════════════════════════════════════════════════════════════════════════╝
 ```
 
-`ScanBridge-Client.exe` and `ScanBridge-Server.exe` are what get deployed — each a
+`RemoteBridge-Client.exe` and `RemoteBridge-Server.exe` are what get deployed — each a
 single self-contained file that installs itself (`--install`) and carries its native payload
-embedded. The per-session agent and the 64-bit ScanHost are roles of those files, selected by
+embedded. The server setup carries the two engines, `ScanBridge-Server.exe` and
+`PrintBridge-Server.exe`, and runs each one's own `--install` / `--uninstall`. The per-session agent and the 64-bit ScanHost are roles of those files, selected by
 a command-line switch, rather than separate executables; `ScanBridge.ds` and
 `ScanBridge.DvcPlugin.dll` are the two components that stay separate files regardless,
 because each loads into a process this product does not own (the host application, and
@@ -85,8 +86,8 @@ flows left-to-right.
 | `ScanBridge.DvcPlugin.dll` | C++ | inside `mstsc.exe` | Owns the DVC listener. Bridges DVC ⇄ local agent pipe. Pure byte pump; no parsing beyond framing. |
 | `ScanBridge-Server.exe --session-agent` | C# | user, in-session | Server end of DVC. Serves the pipe the `.ds` connects to. Multiplexes several concurrent `.ds` clients onto one channel. A role of the server executable, not a separate file. |
 | `ScanBridge-Server.exe` (no args, run by SCM) | C# | LocalSystem | Watches WTS session connect/disconnect, spawns/reaps a session-agent process per session. No network listener. |
-| `ScanBridge-Client.exe` (no args) | C# | user, local PC | Tray UI, scanner enumeration, config, job orchestration, diagnostics, logs. |
-| `ScanBridge-Client.exe --scan-host` | C# | user, local PC | Sacrificial acquisition process for the 64-bit case, one per scan job. A role of the client executable. |
+| `RemoteBridge-Client.exe` (no args) | C# | user, local PC | Tray UI, scanner enumeration, config, job orchestration, diagnostics, logs. |
+| `RemoteBridge-Client.exe --scan-host` | C# | user, local PC | Sacrificial acquisition process for the 64-bit case, one per scan job. A role of the client executable. |
 | `ScanHost.exe` (x86) | C# | user, local PC | The 32-bit sacrificial acquisition process. A separate file: a 64-bit process cannot load a 32-bit-only scanner driver, so the bitness that has to differ from the client executable cannot be a role of it. |
 | `ScanBridge.Protocol` | C# + C++ hdr | library | Wire format, shared by all. |
 

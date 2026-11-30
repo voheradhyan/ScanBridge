@@ -21,9 +21,11 @@ does the following, in this order, and stops at the first failure:
 3. **Managed build** — `ScanBridge.sln`.
 4. **Unit tests** — protocol, validation, CRC, auth, flow control, the LAN handshake.
 5. **Native transport tests** (`pipetest.exe`, both bitnesses).
-6. **Packing** — two single-file installers, `ScanBridge-Server.exe` and
-   `ScanBridge-Client.exe`, into `build\dist\`, each checked afterwards with `--extract` to
-   confirm the payload actually landed inside the file rather than merely being intended to.
+6. **Packing** — the two engines (`ScanBridge-Server.exe`, `PrintBridge-Server.exe`) into
+   `build\engines\`, then two single-file suite executables, `RemoteBridge-Server.exe` (embeds
+   both engines) and `RemoteBridge-Client.exe`, into `build\dist\`. `installer\Check-Dist.ps1`
+   then confirms `build\dist\` holds exactly those two and that the client's `--extract` lists
+   all four plugin DLLs, so the payload is known to be inside rather than merely intended.
 7. **Discovery gate** — `dsmprobe` against a real `twaindsm.dll`, if one is installed.
 
 Steps 1 and 7 are described below because they are not ordinary tests: they exist specifically

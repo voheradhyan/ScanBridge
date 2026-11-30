@@ -76,7 +76,7 @@ or look for `*32` beside the process name. Then confirm the matching file exists
 | 32-bit (most ERP, older DMS) | `C:\Windows\twain_32\ScanBridge\ScanBridge.ds` |
 | 64-bit (Acrobat, ABBYY) | `C:\Windows\twain_64\ScanBridge\ScanBridge.ds` |
 
-If one is missing, re-run `ScanBridge-Server.exe --install` and read its output — it warns
+If one is missing, re-run `RemoteBridge-Server.exe --install` and read its output — it warns
 when a bitness is absent from the payload.
 
 **Restart the application.** TWAIN applications enumerate data sources at startup.
@@ -89,7 +89,7 @@ application instead.
 
 An installer before this one also copied the data source to `C:\Windows\twain_32\` and
 `twain_64\` directly, one level above the `ScanBridge\` sub-folder. A TWAIN 2.x manager
-scans both levels and lists it once per copy. Re-running `ScanBridge-Server.exe --install`
+scans both levels and lists it once per copy. Re-running `RemoteBridge-Server.exe --install`
 deletes the stray copy; if it reports the file is in use, close every scanning application and
 run it again.
 
@@ -182,7 +182,7 @@ reg query "HKCU\Software\Microsoft\Terminal Server Client\Default\AddIns\ScanBri
 
 Should print a `Name` value pointing at an existing `ScanBridge.DvcPlugin.dll` under
 `%LocalAppData%\Programs\ScanBridge\`. If it is missing, or points somewhere that no
-longer exists, re-run `ScanBridge-Client.exe --install`.
+longer exists, re-run `RemoteBridge-Client.exe --install`.
 
 This cannot point into another user's profile: `--install` run elevated is refused outright
 rather than registering into the wrong account, so if you got as far as installing, it went
@@ -213,7 +213,7 @@ is not reachable. Start the agent, then reconnect.
 Run the local-only diagnostic — no RDP involved:
 
 ```bash
-ScanBridge-Client.exe --enumerate-once
+RemoteBridge-Client.exe --enumerate-once
 ```
 
 ### Both hosts report 0 scanners
@@ -225,9 +225,9 @@ models, reachable.
 ### `x86 host: not installed` / `x64 host: not installed`
 
 The payload is incomplete — a build assembled without the native components or the 32-bit
-host produces a `ScanBridge-Client.exe` that installs and runs but is missing one side.
+host produces a `RemoteBridge-Client.exe` that installs and runs but is missing one side.
 Re-run `installer\Build-All.ps1`, or confirm with
-`ScanBridge-Client.exe --extract <folder>` that both are actually carried before
+`RemoteBridge-Client.exe --extract <folder>` that both are actually carried before
 reinstalling.
 
 ### `x64 host: 0 scanner(s)` but x86 finds them
@@ -239,7 +239,7 @@ both bitnesses; nothing is wrong.
 
 `TWAINDSM.dll` is not installed. WIA devices still work. The 64-bit role looks for it beside
 its own binaries first, then on the default search path — to enable 64-bit TWAIN, place a
-64-bit `TWAINDSM.dll` in the same folder as the installed `ScanBridge.Client.exe`
+64-bit `TWAINDSM.dll` in the same folder as the installed `RemoteBridge-Client.exe`
 (`%LocalAppData%\Programs\ScanBridge` by default).
 
 ---
@@ -301,7 +301,7 @@ The `.ds` was still mapped by a running application when the uninstaller ran. Cl
 scanning application, then:
 
 ```bash
-ScanBridge-Server.exe --uninstall
+RemoteBridge-Server.exe --uninstall
 ```
 
 Users must sign out and back in for their applications to stop listing it.

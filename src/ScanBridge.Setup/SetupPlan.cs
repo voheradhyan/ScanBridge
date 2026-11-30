@@ -22,6 +22,18 @@ public sealed class SetupPlan
 
     public required string DefaultDirectory { get; init; }
 
+    /// <summary>
+    /// The suite server setup installs two engines, each into its own default folder, so it has no
+    /// single folder to ask for. False hides the folder row; the choices then carry the default.
+    /// </summary>
+    public bool ChoosesFolder { get; init; } = true;
+
+    /// <summary>False hides the desktop shortcut checkbox (the suite setup creates none).</summary>
+    public bool OffersDesktopShortcut { get; init; } = true;
+
+    /// <summary>True shows the Scanning and Printing checkboxes, both on. Used by the suite server setup.</summary>
+    public bool OffersComponents { get; init; }
+
     /// <summary>Offered only by the client: the server half runs as a service instead.</summary>
     public bool OffersStartWithWindows { get; init; }
 
@@ -54,4 +66,9 @@ public sealed class SetupPlan
 }
 
 /// <summary>What the person chose.</summary>
-public sealed record SetupChoices(string Directory, bool DesktopShortcut, bool StartWithWindows);
+public sealed record SetupChoices(
+    string Directory,
+    bool DesktopShortcut,
+    bool StartWithWindows,
+    bool Scanning = true,
+    bool Printing = true);

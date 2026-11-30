@@ -32,12 +32,12 @@
        A file beside the program is not a place that exists once this is packed as a single
        file, and an icon that can go missing from an install is an icon that will. -->
   <PropertyGroup>
-    <ApplicationIcon>..\..\assets\scanbridge.ico</ApplicationIcon>
+    <ApplicationIcon>..\..\assets\remotebridge.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="..\..\assets\scanbridge.ico"
-                      Condition="Exists('..\..\assets\scanbridge.ico')"
+    <EmbeddedResource Include="..\..\assets\remotebridge.ico"
+                      Condition="Exists('..\..\assets\remotebridge.ico')"
                       LogicalName="ScanBridge.Icon.ico" />
   </ItemGroup>
 

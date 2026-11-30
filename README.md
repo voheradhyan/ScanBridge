@@ -13,10 +13,10 @@ Built from scratch for Windows Server Remote Desktop Services.
 ```
 [ Physical scanner ]
         │ TWAIN / WIA
-[ ScanHost ]  ──── isolated per job; x64 is a role of ScanBridge-Client.exe,
+[ ScanHost ]  ──── isolated per job; x64 is a role of RemoteBridge-Client.exe,
         │           x86 ships as a separate file (a driver's bitness picks the host)
         │ named pipe (ACL: one SID, HMAC)
-[ ScanBridge-Client.exe ]  ──── tray agent on your PC
+[ RemoteBridge-Client.exe ]  ──── tray agent on your PC
         │ named pipe
 [ ScanBridge.DvcPlugin.dll ]  ──── loaded inside mstsc.exe
         │
@@ -64,8 +64,8 @@ Two self-contained executables, produced by `installer\Build-All.ps1` and left i
 
 | | Size | Runs as |
 |---|---|---|
-| `ScanBridge-Server.exe` | 69 MB | administrator |
-| `ScanBridge-Client.exe` | 104 MB | your own account — never elevated |
+| `RemoteBridge-Server.exe` | 69 MB | administrator |
+| `RemoteBridge-Client.exe` | 104 MB | your own account — never elevated |
 
 The server was 34 MB until it grew a setup window. It is a service and a command-line
 installer, and could have stayed that size by keeping `--install` as the only way in — but the
@@ -87,11 +87,11 @@ ScanBridge-Server.exe --pair=<code>               pair this session with a PC, f
 ScanBridge-Server.exe --console                   run the service in the foreground
 ScanBridge-Server.exe --extract <folder>          write out the carried files and their hashes
 
-ScanBridge-Client.exe --install [--to <folder>]  install for the current user and start it
-ScanBridge-Client.exe --uninstall                remove it
-ScanBridge-Client.exe --enumerate-once           list the scanners this PC can see, then exit
-ScanBridge-Client.exe --pairing-code             print the code that pairs this PC with a session
-ScanBridge-Client.exe --extract <folder>         write out the carried files and their hashes
+RemoteBridge-Client.exe --install [--to <folder>]  install for the current user and start it
+RemoteBridge-Client.exe --uninstall                remove it
+RemoteBridge-Client.exe --enumerate-once           list the scanners this PC can see, then exit
+RemoteBridge-Client.exe --pairing-code             print the code that pairs this PC with a session
+RemoteBridge-Client.exe --extract <folder>         write out the carried files and their hashes
 ```
 
 Running either with `--help` prints this from the binary itself. Running the client with no
@@ -154,17 +154,17 @@ RDP redirection.
 powershell -ExecutionPolicy Bypass -File installer\Build-All.ps1
 ```
 
-leaves `ScanBridge-Server.exe` and `ScanBridge-Client.exe` in `build\dist\`. Then, on
+leaves `RemoteBridge-Server.exe` and `RemoteBridge-Client.exe` in `build\dist\`. Then, on
 the **server**, from an elevated prompt:
 
 ```bash
-build\dist\ScanBridge-Server.exe --install
+build\dist\RemoteBridge-Server.exe --install
 ```
 
 And on the **PC with the scanner**, from an ordinary, *not* elevated prompt:
 
 ```bash
-build\dist\ScanBridge-Client.exe --install
+build\dist\RemoteBridge-Client.exe --install
 ```
 
 Connect with `mstsc.exe`, open any TWAIN application, pick
@@ -173,7 +173,7 @@ Connect with `mstsc.exe`, open any TWAIN application, pick
 Check the local scanner stack at any time, without RDP:
 
 ```bash
-build\dist\ScanBridge-Client.exe --enumerate-once
+build\dist\RemoteBridge-Client.exe --enumerate-once
 ```
 
 ## Two things to know before you deploy
@@ -199,7 +199,7 @@ src/
   ScanBridge.Scanner/      TWAIN and WIA backends, DIB → JPEG/PNG codec
   ScanBridge.ScanHost/     sacrificial acquisition process (x86 + x64)
   ScanBridge.Agent/        local agent: protocol endpoint, ScanHost orchestration
-  ScanBridge.Client/    WPF tray application; publishes as ScanBridge-Client.exe,
+  ScanBridge.Client/    WPF tray application; publishes as RemoteBridge-Client.exe,
                                with the x64 ScanHost and the RDP add-in embedded inside it
   ScanBridge.SessionAgent/ server side: DVC ⇄ data source relay; runs as a role
                                (--session-agent) of ScanBridge-Server.exe, not its own file
@@ -217,8 +217,8 @@ native/
   build.cmd                   builds both, both bitnesses
 
 installer/
-  Build-All.ps1              builds everything and packs build\dist\ScanBridge-Server.exe
-                              and ScanBridge-Client.exe
+  Build-All.ps1              builds everything and packs build\dist\RemoteBridge-Server.exe
+                              and RemoteBridge-Client.exe
   ConstantCheck/              checks TWAIN constants against NAPS2's NTwain.dll — runs first
 tests/Unit/                  protocol, validation, CRC, auth, flow control
 docs/                        feasibility, architecture, setup, troubleshooting, security

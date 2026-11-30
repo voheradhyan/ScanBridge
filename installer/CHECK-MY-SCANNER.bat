@@ -22,7 +22,7 @@ echo.
 echo   Please wait, this takes about 10 seconds...
 echo.
 
-"%~dp0ScanBridge.Client.exe" --enumerate-once
+"%~dp0RemoteBridge-Client.exe" --enumerate-once
 
 echo.
 echo   ============================================

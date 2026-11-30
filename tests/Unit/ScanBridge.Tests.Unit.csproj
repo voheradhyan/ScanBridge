@@ -17,6 +17,13 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
   </ItemGroup>
 
+  <!-- The pure plan of the suite server setup. Compiled in rather than referenced: the project that
+       owns it is an executable that pulls in WPF, which these tests have no use for. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\RemoteBridge.ServerSetup\SuiteSetupPlan.cs"
+             Link="Linked\SuiteSetupPlan.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\ScanBridge.Protocol\ScanBridge.Protocol.csproj" />
     <ProjectReference Include="..\..\src\ScanBridge.Common\ScanBridge.Common.csproj" />
