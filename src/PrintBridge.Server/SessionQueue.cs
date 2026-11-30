@@ -65,25 +65,18 @@ public sealed class SessionQueue
     {
         try
         {
-            uint? session = await WaitForRouteAsync(job).ConfigureAwait(false);
-            if (session is null)
+            (uint Session, PrintResultMessage Result)? delivered = await DeliverWithinBudgetAsync(job).ConfigureAwait(false);
+            if (delivered is null)
             {
                 Fail(job, NotConnectedText);
                 return;
             }
 
-            DeliveryOutcome outcome = await _delivery.DeliverAsync(job, session.Value, _ct).ConfigureAwait(false);
-            if (outcome.NotConnected)
-            {
-                Fail(job, NotConnectedText);
-                return;
-            }
-            PrintResultMessage result = outcome.Result!;
-
+            (uint session, PrintResultMessage result) = delivered.Value;
             if (result.Status is PrintStatus.Received or PrintStatus.Printed)
             {
                 PrintLog.Logger.Information("Job {JobId} delivered to session {Session} ({Length} bytes)",
-                    job.SpoolerJobId, session.Value, job.Length);
+                    job.SpoolerJobId, session, job.Length);
                 Settle(job, () => _spooler.Complete(job.SpoolerJobId));
             }
             else
@@ -103,13 +96,29 @@ public sealed class SessionQueue
         }
     }
 
-    private async Task<uint?> WaitForRouteAsync(CapturedJob job)
+    /// <summary>
+    /// Waits for the owner's PC for up to <see cref="NotConnectedTimeout"/> in total. "Not connected" is
+    /// two things and both retry inside the same budget: no usable session yet (the user has not
+    /// reconnected), and a session whose agent is not ready or has no link to the PC (right after a
+    /// reconnect the agent is being relaunched and its channel may still be backing off).
+    /// </summary>
+    /// <returns>The session and the PC's answer, or null once the budget is spent without reaching the PC.</returns>
+    private async Task<(uint Session, PrintResultMessage Result)?> DeliverWithinBudgetAsync(CapturedJob job)
     {
         TimeSpan waited = TimeSpan.Zero;
         while (true)
         {
             uint? session = JobRouter.Route(job, _directory);
-            if (session is not null) return session;
+            if (session is not null)
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                DeliveryOutcome outcome = await _delivery.DeliverAsync(job, session.Value, _ct).ConfigureAwait(false);
+                if (!outcome.NotConnected) return (session.Value, outcome.Result!);
+
+                // The attempt itself (a pipe connect waits a few seconds) counts against the budget too.
+                waited += clock.Elapsed;
+            }
+
             if (waited >= NotConnectedTimeout) return null;
 
             await _delay(RecheckInterval, _ct).ConfigureAwait(false);

@@ -122,6 +122,41 @@ public sealed class SessionQueueTests : IDisposable
         Assert.False(File.Exists(job.BufferPath));
     }
 
+    [Fact]
+    public async Task Not_connected_agent_is_retried_inside_the_60s_budget_then_delivers()
+    {
+        _sessions.List.Add((1, Sids.Alice, true, Now));
+        int attempts = 0;
+        _delivery.OutcomeHandler = (j, _) => ++attempts < 4
+            ? Task.FromResult(DeliveryOutcome.NotConnectedYet) // agent still being relaunched
+            : Task.FromResult<DeliveryOutcome>(new PrintResultMessage(j.SpoolerJobId, PrintStatus.Received, 0, ""));
+        CapturedJob job = BufferedJob(20, Sids.Alice);
+
+        await NewQueue().EnqueueAsync(job).WaitAsync(Timeout);
+
+        Assert.Equal(4, _delivery.Calls.Count);
+        Assert.Equal(new uint[] { 20 }, _spooler.Completed);
+        Assert.Empty(_spooler.Failed);
+        Assert.False(File.Exists(job.BufferPath));
+    }
+
+    [Fact]
+    public async Task Never_connected_agent_fails_after_60s_with_the_exact_not_connected_text()
+    {
+        _sessions.List.Add((1, Sids.Alice, true, Now));
+        _delivery.OutcomeHandler = (_, _) => Task.FromResult(DeliveryOutcome.NotConnectedYet);
+        CapturedJob job = BufferedJob(21, Sids.Alice);
+
+        TimeSpan waited = TimeSpan.Zero;
+        await NewQueue((d, _) => { waited += d; return Task.CompletedTask; }).EnqueueAsync(job).WaitAsync(Timeout);
+
+        Assert.InRange(waited, TimeSpan.FromSeconds(58), TimeSpan.FromSeconds(62));
+        Assert.Equal("PrintBridge: your PC is not connected", Assert.Single(_spooler.Failed).Text);
+        Assert.Equal((21u, "PrintBridge: your PC is not connected"), Assert.Single(_events.Entries));
+        Assert.False(File.Exists(job.BufferPath));
+        Assert.Empty(_spooler.Completed);
+    }
+
     [Theory]
     [InlineData(PrintStatus.Received)]
     [InlineData(PrintStatus.Printed)]
