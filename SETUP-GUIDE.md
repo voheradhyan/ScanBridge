@@ -1,15 +1,16 @@
-# ScanBridge — setup guide
+# RemoteBridge Suite — setup guide
 
-Scanner plugged into your own PC becomes usable by programs running on the server
-through Remote Desktop.
+A scanner or printer attached to your own PC becomes usable by programs running on the
+server through Remote Desktop. **ScanBridge** carries the scanner; **PrintBridge** carries
+the printer. They install together and you can have either or both.
 
 Two files, produced by the build, and nothing else to copy alongside them — each carries
 its own payload:
 
-| File | Goes to | Size |
-|---|---|---|
-| `ScanBridge-Server.exe` | the Windows Server, once | 34 MB |
-| `ScanBridge-Client.exe` | every PC that has a scanner | 104 MB |
+| File | Goes to |
+|---|---|
+| `RemoteBridge-Server.exe` | the Windows Server, once |
+| `RemoteBridge-Client.exe` | every PC that has a scanner or printer |
 
 Do the server first. A PC installed before the server has nothing to talk to.
 
@@ -17,15 +18,19 @@ Do the server first. A PC installed before the server has nothing to talk to.
 
 ## Part 1 — The server (once, needs an administrator)
 
-1. Copy **`ScanBridge-Server.exe`** onto the server itself.
-   Not a network drive — copy it to the server's own disk, e.g. `C:\ScanBridge`.
+1. Copy **`RemoteBridge-Server.exe`** onto the server itself.
+   Not a network drive — copy it to the server's own disk, e.g. `C:\RemoteBridge`.
 
 2. Open an **administrator** Command Prompt or PowerShell window (Start → type `cmd` →
    **Run as administrator**) and run:
 
    ```
-   C:\ScanBridge\ScanBridge-Server.exe --install
+   C:\RemoteBridge\RemoteBridge-Server.exe --install
    ```
+
+   That installs both scanning and printing. To install only one, add `--scan` or
+   `--print`. Or double-click the file, run it as administrator, and tick **Scanning**,
+   **Printing** or both in the setup window (both are ticked by default).
 
    If Windows shows a blue *"Windows protected your PC"* box: **More info** → **Run anyway**.
 
@@ -37,8 +42,8 @@ Do the server first. A PC installed before the server has nothing to talk to.
 
 Nothing to open on the firewall. It rides the Remote Desktop connection you already have.
 
-Running it without `--install` (or without administrator rights) does nothing but print
-usage and explain what it needs — it never half-installs.
+Without administrator rights it does nothing but explain what it needs. Run with
+`--help` it prints its usage.
 
 ---
 
@@ -47,28 +52,28 @@ usage and explain what it needs — it never half-installs.
 1. **Close Remote Desktop Connection completely.** The installer replaces a file that
    Remote Desktop holds open while it runs.
 
-2. Copy **`ScanBridge-Client.exe`** to that PC — anywhere is fine, e.g. the Desktop or
+2. Copy **`RemoteBridge-Client.exe`** to that PC — anywhere is fine, e.g. the Desktop or
    Downloads.
 
 3. Open an **ordinary** Command Prompt or PowerShell window — **not** "Run as
    administrator" — and run:
 
    ```
-   ScanBridge-Client.exe --install
+   RemoteBridge-Client.exe --install
    ```
 
    This has to be the plain, non-elevated way. If you run it elevated it refuses outright
    and explains why: everything it installs — the Remote Desktop add-in, the key it
    authenticates with — belongs to your own Windows account. Installed from an
    administrator prompt, all of that lands in the administrator's account instead, and
-   scanning would never work for you even though the install appeared to succeed.
+   neither scanning nor printing would work for you even though the install appeared to succeed.
 
-4. It copies itself to `%LocalAppData%\Programs\ScanBridge`, registers the Remote
-   Desktop add-in for your account, sets itself to start with Windows, and opens
+4. It copies itself to `%LocalAppData%\Programs\RemoteBridge`, registers the Remote
+   Desktop add-ins for your account, sets itself to start with Windows, and opens
    automatically. A small icon appears near the clock.
 
 5. Check your scanner is listed under **Detected scanners**. If you need to reopen the
-   window later, run `ScanBridge-Client.exe` again (from where it installed itself, or
+   window later, run `RemoteBridge-Client.exe` again (from where it installed itself, or
    the copy you downloaded) — it brings the running one to the front rather than starting a
    second copy.
 
@@ -102,6 +107,21 @@ one that is switched off, so a test scan is the only honest check.
 
 4. Scan. The page comes off the scanner on your desk.
 
+### Printing
+
+If you installed **Printing**, the server has one printer called **`PrintBridge`**. Print to
+it from any program and the document comes out on your PC's printer.
+
+In the tray app on your PC, open the **Print** tab. With nothing chosen, jobs go to the PC's
+Windows default printer with that printer's own defaults; or pick a printer and set copies,
+sides, colour, paper size and tray. There is nothing to pair.
+
+Close and reopen Remote Desktop Connection after installing, so it loads the add-in. For
+the details — what the installer sets up, the default-printer setting, checking that it
+works — see [docs/printbridge/SETUP.md](docs/printbridge/SETUP.md), and
+[docs/printbridge/TROUBLESHOOTING.md](docs/printbridge/TROUBLESHOOTING.md) if a job does
+not arrive.
+
 ---
 
 ## If scanning still does not work: pair the two machines
@@ -121,17 +141,17 @@ When that happens the server connects to your PC over the network instead. Two o
    ```
    netsh advfirewall firewall add rule name="ScanBridge (direct connection)" dir=in ^
        action=allow protocol=TCP localport=47214 remoteip=LocalSubnet ^
-       program="%LocalAppData%\Programs\ScanBridge\ScanBridge.Client.exe" enable=yes
+       program="%LocalAppData%\Programs\RemoteBridge\RemoteBridge-Client.exe" enable=yes
    ```
 
-   This allows incoming TCP 47214, from your local network only, to ScanBridge only.
+   This allows incoming TCP 47214, from your local network only, to the RemoteBridge client only.
    Anything that connects still has to prove it holds your pairing code before a single byte
    of a document moves, and everything after that is encrypted separately from RDP.
 
 2. Get your pairing code:
 
    ```
-   ScanBridge-Client.exe --pairing-code
+   RemoteBridge-Client.exe --pairing-code
    ```
 
 **In your Remote Desktop session**
@@ -139,8 +159,10 @@ When that happens the server connects to your PC over the network instead. Two o
 3. Run, pasting the code you were given:
 
    ```
-   ScanBridge-Server.exe --pair=<code>
+   ScanBridge.Server.exe --pair=<code>
    ```
+
+   (`ScanBridge.Server.exe` is in the folder the server setup installed ScanBridge into.)
 
 4. Sign out of the server, sign back in, and scan.
 
@@ -179,7 +201,7 @@ common cause.
 On the PC with the scanner, from any Command Prompt:
 
 ```
-ScanBridge-Client.exe --enumerate-once
+RemoteBridge-Client.exe --enumerate-once
 ```
 
 This drives the whole local scanner stack with no RDP in the picture and prints what it
@@ -235,7 +257,7 @@ Neither → it never left the server.
 
 **Windows Fax and Scan and the Windows Scan app never show it.** They are WIA-only. A
 virtual WIA device needs a Microsoft-signed driver. Every TWAIN program works — Acrobat,
-NAPS2, ABBYY, ERP and document-management software. This is a limit of the Windows driver-signing rules, not of ScanBridge.
+NAPS2, ERP and document-management software. This is a limit of the Windows driver-signing rules, not of ScanBridge.
 
 **All your scanners show "Wia" in the Interface column.** Correct. Windows also
 re-presents every WIA scanner as a fake TWAIN entry named `WIA-<name>`; those duplicates
@@ -250,9 +272,9 @@ re-lists WIA devices and never reads driver files. Real scanning programs carry 
 ## Removing it
 
 - **A PC:** open an ordinary Command Prompt where you installed it and run
-  `ScanBridge-Client.exe --uninstall` — not elevated, same as the install.
+  `RemoteBridge-Client.exe --uninstall` — not elevated, same as the install.
 - **The server:** from an administrator Command Prompt, run
-  `ScanBridge-Server.exe --uninstall`.
+  `RemoteBridge-Server.exe --uninstall`. It removes both scanning and printing.
 
 Everyone must sign out of the server and back in afterwards, or scanning programs keep
 listing a scanner that is no longer there.
