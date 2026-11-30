@@ -43,7 +43,7 @@ printer receives the jobs and edits that printer's settings.
   carries (see §6.4). The PC-side settings are the source of truth.
 - No print preview window.
 - No Mac/Linux clients **in v1**. A later build must reach all OSs, so v1 must not close that
-  door (see §6.10).
+  door (see §6.9).
 - No raw pass-through (apps sending ZPL/ESC-POS bytes straight to a label or receipt printer).
   The owner confirmed that switching the target printer in the PC client covers mixed laser and
   label printing. Label printers with a normal Windows driver work through the XPS path.
@@ -249,7 +249,7 @@ so pairing one product never pairs the other. ScanBridge's LAN fallback (`LanLin
 `LanListener`) is not part of v1. The DVC is the transport. *(Builder's call: add it later
 only if a real deployment shows the channel failing.)*
 
-### 6.10 Room for other OSs later
+### 6.9 Room for other OSs later
 
 The owner wants a later build to work on all OSs. v1 does not build that, but it keeps the doors open:
 
@@ -265,7 +265,7 @@ The owner wants a later build to work on all OSs. v1 does not build that, but it
   fallback. v1 keeps the transport behind the same `Stream` abstraction ScanBridge's relay uses,
   so either can be added without touching job handling.
 
-### 6.9 Docs and support scripts
+### 6.10 Docs and support scripts
 
 Following ScanBridge's style: a PrintBridge section in the README, a setup guide, a
 troubleshooting page (XPS feature missing, spooler service, add-in not loaded, job stuck in
