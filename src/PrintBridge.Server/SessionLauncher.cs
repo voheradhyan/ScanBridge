@@ -44,7 +44,18 @@ public sealed class SessionLauncher : IDisposable
         }
     }
 
-    public void Start(uint sessionId)
+    /// <summary>The switch that makes an agent apply the default-printer setting once, at its start.</summary>
+    public const string SetDefaultPrinterSwitch = "--set-default-printer";
+
+    /// <summary>The agent's command line: this same executable in the session-agent role.</summary>
+    public static string CommandLine(string agentPath, bool setDefaultPrinter) =>
+        $"\"{agentPath}\" --session-agent" + (setDefaultPrinter ? " " + SetDefaultPrinterSwitch : "");
+
+    /// <param name="setDefaultPrinter">
+    /// True only for a fresh logon. A reconnect or an unlock restarts the agent too, and making
+    /// PrintBridge the default each time would override a printer the user chose mid-session.
+    /// </param>
+    public void Start(uint sessionId, bool setDefaultPrinter = false)
     {
         lock (_gate)
         {
@@ -57,7 +68,7 @@ public sealed class SessionLauncher : IDisposable
 
             try
             {
-                Process agent = Launch(sessionId);
+                Process agent = Launch(sessionId, setDefaultPrinter);
                 _agents[sessionId] = agent;
                 PrintLog.Logger.Information(
                     "Started session agent {Pid} for session {Session}.", agent.Id, sessionId);
@@ -104,7 +115,7 @@ public sealed class SessionLauncher : IDisposable
         foreach (uint sessionId in ActiveSessions) Stop(sessionId);
     }
 
-    private Process Launch(uint sessionId)
+    private Process Launch(uint sessionId, bool setDefaultPrinter)
     {
         if (!WTSQueryUserToken(sessionId, out SafeAccessTokenHandle userToken))
             throw new Win32Exception(Marshal.GetLastWin32Error(), "WTSQueryUserToken failed.");
@@ -134,7 +145,7 @@ public sealed class SessionLauncher : IDisposable
                     };
 
                     // Same executable, session-agent role.
-                    string commandLine = $"\"{_agentPath}\" --session-agent";
+                    string commandLine = CommandLine(_agentPath, setDefaultPrinter);
 
                     if (!CreateProcessAsUserW(
                             primary, null, commandLine, IntPtr.Zero, IntPtr.Zero, false,

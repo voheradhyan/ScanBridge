@@ -50,23 +50,27 @@ The installer:
   network path to it (the service also refuses any job not submitted on this server);
 - registers the `PrintBridge` event-log source (the session agent, which runs as the user, writes
   failed-job entries to it);
-- the job buffer folder `%ProgramData%\PrintBridge\spool`, readable only by SYSTEM and
-  Administrators, is created and locked down by the service the first time it starts;
+- creates the data folder `%ProgramData%\PrintBridge` (with its `spool` and `logs` folders) itself,
+  owned by Administrators and readable only by SYSTEM and Administrators. If something is already
+  there that is a junction or is owned by an ordinary user, the installer replaces it, and the
+  service refuses to start on such a folder (it says why in the event log);
 - lists **PrintBridge Server** in Settings > Apps > Installed apps; its uninstall runs
   `PrintBridge-Server.exe --uninstall` (asking for administrator rights) and removes the entry;
 - registers and starts the PrintBridge service (LocalSystem). It runs beside the ScanBridge
   service; they do not share a process, a pipe, a folder or a registry key.
 
-By default each user's session agent also makes PrintBridge that user's default printer each time they connect.
+By default PrintBridge is made each user's default printer **at logon** (once, when their session
+starts), not on a reconnect or an unlock, so a printer a user chooses during the session is left alone.
 A per-server setting turns this off: set the DWORD `HKLM\SOFTWARE\PrintBridge\SetDefaultPrinter`
-to `0` (the installer writes `1` if the value is missing and keeps an existing one); it is applied each time the user connects (when their session agent starts).
+to `0` (the installer writes `1` if the value is missing and keeps an existing one); it is read at
+each logon.
 
 Run **`PB-CHECK-SERVER.bat`** afterwards. It changes nothing and says plainly what is wrong.
 
 ## 2. Install the PC component
 
-On each PC, run **`RemoteBridge-Client.exe`** (not elevated) and tick **Printing**. It registers
-the PrintBridge RDP add-in beside the ScanBridge one, starts the tray app, and starts it at
+On each PC, run **`RemoteBridge-Client.exe`** (not elevated). It installs the whole suite; there is
+no component to tick on the PC. It registers the PrintBridge RDP add-in beside the ScanBridge one, starts the tray app, and starts it at
 sign-in. An existing ScanBridge client install is migrated in place and keeps its settings.
 
 **Migration note: the direct-connection firewall rule.** If you ever ran

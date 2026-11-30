@@ -30,10 +30,12 @@ public static class Program
         switch (role)
         {
             case "--session-agent":
-                // In the user's session: log to the user's own PrintBridge folder, then make PrintBridge
-                // the default printer if the server's setting says so, then serve jobs.
+                // In the user's session: log to the user's own PrintBridge folder, then, at logon only
+                // (the service passes the switch), make PrintBridge the default printer if the server's
+                // setting says so, then serve jobs.
                 PrintLog.Initialize("printsessionagent");
-                DefaultPrinter.ApplyForSession();
+                if (args.Contains(SessionLauncher.SetDefaultPrinterSwitch, StringComparer.OrdinalIgnoreCase))
+                    DefaultPrinter.ApplyForSession();
                 return await SessionAgent.SessionAgentMain.RunAsync(args[1..]).ConfigureAwait(false);
 
             case "--install":

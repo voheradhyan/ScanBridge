@@ -124,7 +124,7 @@ public sealed class PrintService : ServiceBase
                 if (RdpSessionInfo.IsRemoteSession(sessionId))
                 {
                     PrintLog.Logger.Information("Session {Session}: {Reason}.", sessionId, change.Reason);
-                    _launcher?.Start(sessionId);
+                    _launcher?.Start(sessionId, setDefaultPrinter: AppliesDefaultPrinter(change.Reason));
                 }
                 break;
 
@@ -138,6 +138,9 @@ public sealed class PrintService : ServiceBase
                 break;
         }
     }
+
+    /// <summary>The default printer is applied at logon only: not on reconnect or unlock, which would override the user's own choice.</summary>
+    public static bool AppliesDefaultPrinter(SessionChangeReason reason) => reason == SessionChangeReason.SessionLogon;
 
     protected override void OnStop()
     {

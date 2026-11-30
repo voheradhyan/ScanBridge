@@ -19,7 +19,7 @@ queued. PrintBridge adds a second copy for a shorter time.
 
 | Item | Where | Protection | Lifetime |
 |---|---|---|---|
-| Buffer file, one per job: `<jobid>.spool` | `%ProgramData%\PrintBridge\spool` | Directory ACL: SYSTEM and Administrators only, no access for Users | Deleted when the PC acknowledges the end of the job, or when the job fails. Everything left over is swept at service start. |
+| Buffer file, one per job: `<jobid>-<random>.spool` (the random part stops a repeated spooler job id from overwriting another job's file) | `%ProgramData%\PrintBridge\spool` | Directory ACL: SYSTEM and Administrators only, no access for Users. The whole `%ProgramData%\PrintBridge` folder is created by the elevated installer with that ACL, owned by Administrators; the service refuses to run on a junction or a folder owned by someone else | Deleted when the PC acknowledges the end of the job, or when the job fails. Everything left over is swept at service start. |
 | Spooler `.SPL` / `.SHD` | `%SystemRoot%\System32\spool\PRINTERS` | Windows' own ACL (SYSTEM, Administrators) | Until the spooler finishes the job |
 | Logs | `%ProgramData%\PrintBridge\logs`, `%LocalAppData%\PrintBridge\logs` | Per-user profile for user components; machine folder for the service | Rolling |
 
@@ -40,7 +40,11 @@ as any print does.
 ## Who gets a job
 
 1. The spooler gives the service the bytes through a Local Port that is a named pipe. The pipe's
-   ACL allows only SYSTEM and Administrators, and rejects remote clients.
+   ACL allows only SYSTEM and Administrators, and rejects remote clients. The service creates it as
+   the first instance of that name; if the name is already taken it stops rather than share it.
+   The printer is **not shared**, and the service refuses any job whose machine name is not this
+   server, because a network job names its user by a bare account name that could match a different
+   person.
 2. The service asks the spooler which job is currently printing on the PrintBridge printer. If
    there is not exactly one, it **fails closed**: no buffer file is ever written, the bytes are
    discarded as they arrive, an event-log entry is written, and the job is failed if one can be
@@ -51,7 +55,11 @@ as any print does.
    fail closed.
 4. The service forwards the job only to the session agent whose SID matches the owner. A mismatch
    is refused and logged. The agent's pipe has an ACL limited to that user's SID and rejects
-   remote clients.
+   remote clients. Pipe names are global, so once connected the service also checks **who is
+   serving the pipe** before sending a byte: it must be the agent process the service itself started
+   for that session, running as the owner, in the owner's session. Anything else is refused,
+   logged and event-logged. The PC-side plug-in makes the matching check on its own pipe (the
+   server must run as the same user).
 5. The agent sends it down that user's own Remote Desktop channel, to that user's own PC.
 
 The point of failing closed is that the alternative failure is printing one user's document on
@@ -71,7 +79,7 @@ the channel of the session it belongs to.
   start the agent inside user sessions.
 - The **session agent** runs as the signed-in user, not as SYSTEM.
 - The **PC tray app** never elevates.
-- The server printer is shared and uses the in-box XPS driver only. No extra driver or kernel
+- The server printer is not shared and uses the in-box XPS driver only. No extra driver or kernel
   code is added.
 - Job capture uses a standard Windows Local Port, so no code is loaded into the spooler. A bug in
   PrintBridge cannot crash `spoolsv.exe`.

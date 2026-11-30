@@ -73,7 +73,7 @@ PrintBridge, application to printer:
         │ prints to the printer "PrintBridge"
 [ Print spooler ]  ──── Local Port \\.\pipe\PrintBridge.Spool, XPS driver
         │ the job's bytes
-[ PrintBridge-Server.exe ]  ──── LocalSystem service; job buffer readable by SYSTEM only,
+[ PrintBridge-Server.exe ]  ──── LocalSystem service; job buffer readable by SYSTEM and Administrators only,
         │                         owner resolved from the spooler's job, never guessed
         │ named pipe, one per session
 [ PrintBridge-Server.exe --session-agent ]  ──── one per RDP session, runs as the user
