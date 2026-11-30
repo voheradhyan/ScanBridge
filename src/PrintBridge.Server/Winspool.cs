@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using System.Security.Principal;
 
 namespace PrintBridge.Server;
 
@@ -73,7 +72,7 @@ internal static class Winspool
     }
 
     /// <summary>What the pipeline needs from a JOB_INFO_2, with the strings already copied out.</summary>
-    public sealed record JobSnapshot(uint JobId, SecurityIdentifier? Owner, string Document, uint Status, int Copies);
+    public sealed record JobSnapshot(uint JobId, string UserName, string Document, uint Status, int Copies);
 
     [DllImport("winspool.drv", EntryPoint = "OpenPrinterW", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern bool OpenPrinter(string pPrinterName, out IntPtr phPrinter, ref PRINTER_DEFAULTS pDefault);
@@ -154,7 +153,7 @@ internal static class Winspool
             var info = Marshal.PtrToStructure<JOB_INFO_2>(buffer + i * stride);
             jobs.Add(new JobSnapshot(
                 info.JobId,
-                OwnerOf(info.pSecurityDescriptor),
+                Marshal.PtrToStringUni(info.pUserName) ?? "",
                 Marshal.PtrToStringUni(info.pDocument) ?? "",
                 info.Status,
                 ReadCopies(info.pDevMode)));
@@ -163,20 +162,6 @@ internal static class Winspool
         return jobs;
     }
 
-    /// <summary>
-    /// The owner SID from the job's security descriptor. Null when there is no descriptor or no
-    /// owner, and the caller then fails closed. A user name is deliberately not used: an
-    /// unqualified name can resolve to a different account than the one that printed.
-    /// </summary>
-    private static SecurityIdentifier? OwnerOf(IntPtr securityDescriptor)
-    {
-        if (securityDescriptor == IntPtr.Zero) return null;
-        if (!GetSecurityDescriptorOwner(securityDescriptor, out IntPtr sid, out _) || sid == IntPtr.Zero) return null;
-        return new SecurityIdentifier(sid);
-    }
-
-    [DllImport("advapi32.dll", SetLastError = true)]
-    private static extern bool GetSecurityDescriptorOwner(IntPtr pSecurityDescriptor, out IntPtr pOwner, out bool lpbOwnerDefaulted);
 
     /// <summary>
     /// dmCopies out of a DEVMODEW without declaring the whole structure: it sits at byte 86
