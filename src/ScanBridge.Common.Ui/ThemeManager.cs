@@ -25,7 +25,7 @@ public static class ThemeManager
     /// When set, <see cref="IsDark"/> returns this instead of reading Windows. For tools that
     /// render the windows in a chosen theme (the CI screenshot run); the app never sets it.
     /// </summary>
-    public static bool? ForcedDark { get; set; }
+    internal static bool? ForcedDark { get; set; }
 
     /// <summary>True when the Windows app mode is Dark. Light if it cannot be read.</summary>
     public static bool IsDark()

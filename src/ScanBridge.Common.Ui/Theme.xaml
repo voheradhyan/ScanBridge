@@ -38,7 +38,7 @@
 
     Controls styled here: Button (+ Rb.AccentButton), TextBox, CheckBox, RadioButton, ComboBox
     (+ its items), Rb.Switch (a ToggleButton or CheckBox drawn as a switch), TabControl and
-    TabItem, ListBox/ListView and their rows. Menus, scroll bars and tooltips stay system-drawn.
+    TabItem, ListBox/ListView and their rows, ScrollBar. Menus and tooltips stay system-drawn.
 
     Use: merge this one file, then call ThemeManager.Attach(window) (or Apply(scope.Resources)
     for a scope that has no window of its own, with no live updates).
@@ -560,4 +560,84 @@
     </Setter>
   </Style>
   <Style TargetType="ListViewItem" BasedOn="{StaticResource Rb.ListViewRow}"/>
+
+  <!-- Scroll bars: thin, rounded, quiet. The track is the quiet surface tint and the thumb is the
+       muted text colour (3:1 or better against both), darker while hovered or dragged. The
+       margin keeps the bar off the rounded corners of the card or list it sits in. Applies
+       everywhere a ScrollViewer draws its own bars, including list boxes and the ComboBox
+       dropdown. The track page buttons are invisible hit areas. -->
+  <Style x:Key="Rb.ScrollPage" TargetType="RepeatButton">
+    <Setter Property="Focusable" Value="False"/>
+    <Setter Property="IsTabStop" Value="False"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RepeatButton">
+          <Border Background="Transparent"/>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="Rb.ScrollThumb" TargetType="Thumb">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Thumb">
+          <Border x:Name="Bar" CornerRadius="5" Background="{DynamicResource Rb.Muted}" Opacity="0.8"/>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Bar" Property="Opacity" Value="1"/>
+            </Trigger>
+            <Trigger Property="IsDragging" Value="True">
+              <Setter TargetName="Bar" Property="Opacity" Value="1"/>
+              <Setter TargetName="Bar" Property="Background" Value="{DynamicResource Rb.Ink}"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <ControlTemplate x:Key="Rb.ScrollBarVertical" TargetType="ScrollBar">
+    <Border Background="{DynamicResource Rb.SurfaceAlt}" CornerRadius="5" Width="10">
+      <Track x:Name="PART_Track" IsDirectionReversed="True">
+        <Track.DecreaseRepeatButton>
+          <RepeatButton Command="ScrollBar.PageUpCommand" Style="{StaticResource Rb.ScrollPage}"/>
+        </Track.DecreaseRepeatButton>
+        <Track.Thumb>
+          <Thumb Style="{StaticResource Rb.ScrollThumb}"/>
+        </Track.Thumb>
+        <Track.IncreaseRepeatButton>
+          <RepeatButton Command="ScrollBar.PageDownCommand" Style="{StaticResource Rb.ScrollPage}"/>
+        </Track.IncreaseRepeatButton>
+      </Track>
+    </Border>
+  </ControlTemplate>
+
+  <ControlTemplate x:Key="Rb.ScrollBarHorizontal" TargetType="ScrollBar">
+    <Border Background="{DynamicResource Rb.SurfaceAlt}" CornerRadius="5" Height="10">
+      <Track x:Name="PART_Track">
+        <Track.DecreaseRepeatButton>
+          <RepeatButton Command="ScrollBar.PageLeftCommand" Style="{StaticResource Rb.ScrollPage}"/>
+        </Track.DecreaseRepeatButton>
+        <Track.Thumb>
+          <Thumb Style="{StaticResource Rb.ScrollThumb}"/>
+        </Track.Thumb>
+        <Track.IncreaseRepeatButton>
+          <RepeatButton Command="ScrollBar.PageRightCommand" Style="{StaticResource Rb.ScrollPage}"/>
+        </Track.IncreaseRepeatButton>
+      </Track>
+    </Border>
+  </ControlTemplate>
+
+  <Style TargetType="ScrollBar">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Margin" Value="0,4,3,4"/>
+    <Setter Property="Template" Value="{StaticResource Rb.ScrollBarVertical}"/>
+    <Style.Triggers>
+      <Trigger Property="Orientation" Value="Horizontal">
+        <Setter Property="Margin" Value="4,0,4,3"/>
+        <Setter Property="Template" Value="{StaticResource Rb.ScrollBarHorizontal}"/>
+      </Trigger>
+    </Style.Triggers>
+  </Style>
 </ResourceDictionary>

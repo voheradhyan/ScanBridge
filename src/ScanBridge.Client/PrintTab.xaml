@@ -68,7 +68,7 @@
 
             <TextBlock Grid.Row="0" Text="Copies" VerticalAlignment="Center" Margin="0,0,0,8"/>
             <TextBox x:Name="CopiesBox" Grid.Row="0" Grid.Column="1" Width="72" HorizontalAlignment="Left"
-                     Margin="0,0,0,8" TextChanged="OnCopiesChanged"/>
+                     Padding="10,6" MinHeight="32" Margin="0,0,0,8" TextChanged="OnCopiesChanged"/>
 
             <TextBlock x:Name="DuplexLabel" Grid.Row="1" Text="Sides" VerticalAlignment="Center" Margin="0,0,0,8"/>
             <ComboBox x:Name="DuplexBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,8"

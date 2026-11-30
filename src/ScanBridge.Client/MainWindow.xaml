@@ -216,7 +216,7 @@
                                     Padding="16,12" Margin="24,0,0,0" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal">
 
-                                    <StackPanel Width="98">
+                                    <StackPanel Width="150">
                                         <Border Width="78" Height="56" CornerRadius="8"
                                                 Background="{DynamicResource Rb.HeaderTile}"
                                                 BorderBrush="{DynamicResource Rb.HeaderLine}" BorderThickness="1">
@@ -232,7 +232,8 @@
                                                    HorizontalAlignment="Center" Margin="0,6,0,0" />
                                         <TextBlock x:Name="BridgeScannerName" Text="" Foreground="{DynamicResource Rb.HeaderMuted}"
                                                    FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,0"
-                                                   TextTrimming="CharacterEllipsis" MaxWidth="98" />
+                                                   TextWrapping="Wrap" TextAlignment="Center" MaxHeight="30"
+                                                   TextTrimming="CharacterEllipsis" MaxWidth="150" />
                                     </StackPanel>
 
                                     <Canvas Width="52" Height="56" VerticalAlignment="Top">
@@ -242,7 +243,7 @@
                                                  Fill="{DynamicResource Rb.Teal}" Visibility="Collapsed" />
                                     </Canvas>
 
-                                    <StackPanel Width="98">
+                                    <StackPanel Width="150">
                                         <Border x:Name="BridgeRemoteBox" Width="78" Height="56" CornerRadius="8"
                                                 Background="{DynamicResource Rb.HeaderTileDim}"
                                                 BorderBrush="{DynamicResource Rb.HeaderLine}" BorderThickness="1">
@@ -261,7 +262,8 @@
                                                    HorizontalAlignment="Center" Margin="0,6,0,0" />
                                         <TextBlock x:Name="BridgeRemoteName" Text="" Foreground="{DynamicResource Rb.HeaderMuted}"
                                                    FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,0"
-                                                   TextTrimming="CharacterEllipsis" MaxWidth="98" />
+                                                   TextWrapping="Wrap" TextAlignment="Center" MaxHeight="30"
+                                                   TextTrimming="CharacterEllipsis" MaxWidth="150" />
                                     </StackPanel>
                                 </StackPanel>
                             </Border>

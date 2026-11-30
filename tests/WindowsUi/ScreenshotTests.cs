@@ -4,6 +4,7 @@ using System.Windows.Media.Imaging;
 using PrintBridge.Core;
 using ScanBridge.Agent;
 using ScanBridge.Client;
+using ScanBridge.Common;
 using ScanBridge.Common.Ui;
 using ScanBridge.Protocol;
 using ScanBridge.Setup;
@@ -50,6 +51,7 @@ public class ScreenshotTests
         _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
 
         MainWindow.SkipInitialRefresh = true;
+        AddRemovePrograms.VersionForTest = "1.1.0";
         try
         {
             foreach (bool dark in new[] { false, true })
@@ -59,6 +61,9 @@ public class ScreenshotTests
 
                 Capture(failures, dir, $"main-scan-{theme}", () => MainWindowFor(printTab: false));
                 Capture(failures, dir, $"main-print-{theme}", () => MainWindowFor(printTab: true));
+                // Busy: printing, and a remote session connected and using a scanner.
+                if (!dark)
+                    Capture(failures, dir, "main-print-active-light", () => MainWindowFor(printTab: true, busy: true));
                 Capture(failures, dir, $"setup-suite-{theme}", SuiteSetup);
                 Capture(failures, dir, $"scan-preview-{theme}", Preview);
             }
@@ -67,6 +72,7 @@ public class ScreenshotTests
         {
             ThemeManager.ForcedDark = null;
             MainWindow.SkipInitialRefresh = false;
+            AddRemovePrograms.VersionForTest = null;
         }
 
         return failures;
@@ -170,10 +176,11 @@ public class ScreenshotTests
 
     // ------------------------------------------------------------------ the windows
 
-    private static MainWindow MainWindowFor(bool printTab)
+    private static MainWindow MainWindowFor(bool printTab, bool busy = false)
     {
         var host = new AgentHost(new ScanHostRunner(), new byte[32]);
-        MainPrintViewModel vm = BuildPrintViewModel();
+        MainPrintViewModel vm = BuildPrintViewModel(busy);
+        if (busy) SimulateRemoteSession(host, "flatbed-1");
 
         var window = new MainWindow(host, new ScanHostRunner(), vm);
         window.ShowScannersForTest(new[]
@@ -190,7 +197,7 @@ public class ScreenshotTests
     private static ScannerInfo Scanner(string id, string name, ScannerFeatures features) =>
         new(id, name, "Example", ScannerInterface.Twain, ScannerStatus.Ready, features, false);
 
-    private static MainPrintViewModel BuildPrintViewModel()
+    private static MainPrintViewModel BuildPrintViewModel(bool busy)
     {
         var recent = new RecentJobs();
         // Added oldest first; the list shows newest first.
@@ -204,23 +211,38 @@ public class ScreenshotTests
             PrintStatus.Printed, "Printed."));
 
         string config = Path.Combine(Path.GetTempPath(), "rb-shot-" + Guid.NewGuid().ToString("N") + ".json");
-        return new MainPrintViewModel(new FakeCatalog(), config, new FakeActivity(), recent,
+        return new MainPrintViewModel(new FakeCatalog(), config, new FakeActivity(busy ? 1 : 0), recent,
             (_, _, _) => Task.FromResult((PrintStatus.Printed, 1, "Printed.")));
     }
 
-    private static SetupWindow SuiteSetup() => new(new SetupPlan
+    /// <summary>The real suite server setup plan, so the screenshot cannot drift from the product.</summary>
+    private static SetupWindow SuiteSetup() => new(RemoteBridge.ServerSetup.Program.BuildPlan());
+
+    /// <summary>
+    /// Makes the agent look as if a remote session is connected and has just used a scanner. The
+    /// agent only learns this from a real link, so the private state is set directly; this exists
+    /// for the picture and is test-only.
+    /// </summary>
+    private static void SimulateRemoteSession(AgentHost host, string scannerId)
     {
-        ProductName = "Server",
-        Summary = "Scanning and printing for Remote Desktop sessions.",
-        DefaultDirectory = @"C:\Program Files\RemoteBridge",
-        OffersComponents = true,
-        OffersDesktopShortcut = true,
-        RequiresElevation = true,
-        ExistingInstall = () => null,
-        ExistingVersion = () => null,
-        Install = (_, _) => 0,
-        Uninstall = _ => 0,
-    });
+        const System.Reflection.BindingFlags Flags =
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+
+        System.Reflection.FieldInfo Field(string name) =>
+            typeof(AgentHost).GetField(name, Flags)
+            ?? throw new InvalidOperationException($"AgentHost no longer has a field named {name}.");
+
+        var links = (Dictionary<int, RemoteLink>)Field("_links").GetValue(host)!;
+        links[1] = new RemoteLink(1, "WORKSTATION-07", DateTime.Now.AddMinutes(-12));
+
+        var use = (System.Collections.Concurrent.ConcurrentDictionary<string, DateTime>)
+            Field("_remoteUse").GetValue(host)!;
+        use[scannerId] = DateTime.Now;
+
+        System.Reflection.FieldInfo count = typeof(AgentHost).GetField("<ConnectedLinks>k__BackingField", Flags)
+            ?? throw new InvalidOperationException("AgentHost.ConnectedLinks has no backing field.");
+        count.SetValue(host, 1);
+    }
 
     private static ScanPreviewWindow Preview()
     {
@@ -264,10 +286,10 @@ public class ScreenshotTests
         public string? WindowsDefault() => "Office laser";
     }
 
-    private sealed class FakeActivity : IPrintActivity
+    private sealed class FakeActivity(int activeJobs) : IPrintActivity
     {
         public int ConnectedLinks => 1;
-        public int ActiveJobs => 0;
+        public int ActiveJobs => activeJobs;
         public event Action? Changed { add { } remove { } }
     }
 }

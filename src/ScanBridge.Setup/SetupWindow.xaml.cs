@@ -28,7 +28,7 @@ public partial class SetupWindow : Window
     {
         _plan = plan;
         InitializeComponent();
-        ThemeManager.Apply(Resources); // dark tokens when Windows apps are in dark mode
+        ThemeManager.Attach(this); // dark mode and live theme changes follow Windows
 
         Title = $"RemoteBridge Suite - {plan.ProductName} Setup";
         TitleText.Text = plan.ProductName;

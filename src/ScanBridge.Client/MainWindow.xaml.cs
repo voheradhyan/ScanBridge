@@ -34,6 +34,8 @@ public partial class MainWindow : Window
     internal static bool SkipInitialRefresh;
 
     private readonly AgentHost _host;
+    private readonly MainPrintViewModel? _printVm;
+    private readonly Action? _printChanged;
     private readonly ScanHostRunner _runner;
     private readonly ObservableCollection<RemoteLink> _links = new();
     private readonly ObservableCollection<ScannerRow> _scanners = new();
@@ -65,6 +67,15 @@ public partial class MainWindow : Window
         // Null when the print half could not start; scanning carries on without the tab.
         if (printViewModel is null) PrintTabItem.Visibility = Visibility.Collapsed;
         else PrintPane.Attach(printViewModel);
+
+        // The header pill reports both halves, so it must follow print state too. Changed can be
+        // raised on any thread.
+        _printVm = printViewModel;
+        if (_printVm is not null)
+        {
+            _printChanged = () => Dispatcher.BeginInvoke(new Action(UpdateHero));
+            _printVm.Changed += _printChanged;
+        }
 
         _host = host;
         _runner = runner;
@@ -149,6 +160,7 @@ public partial class MainWindow : Window
 
         _tick.Stop();
         _host.StateChanged -= OnAgentStateChanged;
+        if (_printVm is not null && _printChanged is not null) _printVm.Changed -= _printChanged;
         base.OnClosing(e);
     }
 
@@ -248,7 +260,9 @@ public partial class MainWindow : Window
         int links = _host.ConnectedLinks;
 
         BridgeScannerName.Text = target?.Name ?? string.Empty;
+        BridgeScannerName.ToolTip = target?.Name;
         BridgeRemoteName.Text = _links.Count > 0 ? _links[0].PeerName : string.Empty;
+        BridgeRemoteName.ToolTip = _links.Count > 0 ? _links[0].PeerName : null;
 
         bool bridged = links > 0;
 
@@ -268,11 +282,12 @@ public partial class MainWindow : Window
         HeaderRef(BridgeRemoteStand, System.Windows.Shapes.Shape.FillProperty,
             bridged ? "Rb.HeaderMuted" : "Rb.HeaderDim");
 
+        UpdatePill(noScanner: _scanners.Count == 0, scanInUse: live is not null, scanConnected: bridged);
+
         if (_scanners.Count == 0)
         {
             HeaderRef(HeroDot, System.Windows.Shapes.Shape.FillProperty, "Rb.Warn");
             HeroHeadline.Text = "No scanner found";
-            ShowPill("Glyph.Warning", "Rb.Warn", "No scanner");
             return;
         }
 
@@ -280,7 +295,6 @@ public partial class MainWindow : Window
         {
             HeaderRef(HeroDot, System.Windows.Shapes.Shape.FillProperty, "Rb.Ok");
             HeroHeadline.Text = $"In use — {live.Name}";
-            ShowPill("Glyph.Sync", "Rb.Ok", "In use");
             return;
         }
 
@@ -289,13 +303,27 @@ public partial class MainWindow : Window
             HeaderRef(HeroDot, System.Windows.Shapes.Shape.FillProperty, "Rb.Ok");
             HeroHeadline.Text = links == 1 ? "Remote session connected"
                                            : $"{links} remote sessions connected";
-            ShowPill("Glyph.Connected", "Rb.Ok", "Connected");
             return;
         }
 
         HeaderRef(HeroDot, System.Windows.Shapes.Shape.FillProperty, "Rb.Muted");
         HeroHeadline.Text = "Ready";
-        ShowPill("Glyph.Info", "Rb.Muted", "Not connected");
+    }
+
+    /// <summary>
+    /// The header pill covers both halves, so it is not "not connected" while printing is busy or
+    /// connected. Priority: a failed print job, then anything in use, then any connection, then a
+    /// missing scanner, and only then idle.
+    /// </summary>
+    private void UpdatePill(bool noScanner, bool scanInUse, bool scanConnected)
+    {
+        TrayState print = _printVm?.State ?? TrayState.NotConnected;
+
+        if (print == TrayState.LastJobFailed) ShowPill("Glyph.Error", "Rb.Danger", "Print failed");
+        else if (print == TrayState.Printing || scanInUse) ShowPill("Glyph.Sync", "Rb.Ok", "In use");
+        else if (scanConnected || print == TrayState.Connected) ShowPill("Glyph.Connected", "Rb.Ok", "Connected");
+        else if (noScanner) ShowPill("Glyph.Warning", "Rb.Warn", "No scanner");
+        else ShowPill("Glyph.Info", "Rb.Muted", "Not connected");
     }
 
     /// <summary>The header pill: a Fluent glyph and one word, coloured by theme token.</summary>

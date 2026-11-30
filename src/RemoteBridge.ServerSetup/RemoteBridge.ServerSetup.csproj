@@ -41,4 +41,8 @@
     <ProjectReference Include="..\ScanBridge.Common\ScanBridge.Common.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="RemoteBridge.Tests.WindowsUi" />
+  </ItemGroup>
+
 </Project>

@@ -15,4 +15,9 @@
     <RootNamespace>ScanBridge.Common.Ui</RootNamespace>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- ThemeManager.ForcedDark is for the screenshot tests only. -->
+    <InternalsVisibleTo Include="RemoteBridge.Tests.WindowsUi" />
+  </ItemGroup>
+
 </Project>

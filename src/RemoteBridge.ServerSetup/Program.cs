@@ -57,7 +57,8 @@ public static class Program
     }
 
     [SupportedOSPlatform("windows")]
-    private static SetupPlan BuildPlan() => new()
+    // Internal so the screenshot tests render exactly this plan.
+    internal static SetupPlan BuildPlan() => new()
     {
         ProductName = "RemoteBridge Server",
         Summary = "Scanner and printer redirection for Remote Desktop sessions on this server. " +

@@ -33,6 +33,7 @@
     <!-- The windows the screenshot tests render. -->
     <ProjectReference Include="..\..\src\ScanBridge.Client\ScanBridge.Client.csproj" />
     <ProjectReference Include="..\..\src\ScanBridge.Setup\ScanBridge.Setup.csproj" />
+    <ProjectReference Include="..\..\src\RemoteBridge.ServerSetup\RemoteBridge.ServerSetup.csproj" />
     <ProjectReference Include="..\..\src\ScanBridge.Common.Ui\ScanBridge.Common.Ui.csproj" />
     <ProjectReference Include="..\..\src\ScanBridge.Agent\ScanBridge.Agent.csproj" />
     <ProjectReference Include="..\..\src\ScanBridge.Protocol\ScanBridge.Protocol.csproj" />
