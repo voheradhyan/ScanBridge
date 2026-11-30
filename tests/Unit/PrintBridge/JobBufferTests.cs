@@ -41,14 +41,47 @@ public sealed class JobBufferTests : IDisposable
     {
         JobBuffer buffer = NewBuffer();
 
-        await using (Stream s = buffer.CreateFor(42))
+        string path;
+        await using (Stream s = buffer.CreateFor(42, out path))
             await s.WriteAsync(new byte[] { 1, 2, 3 });
 
-        Assert.Equal(3, new FileInfo(buffer.PathFor(42)).Length);
+        Assert.Equal(3, new FileInfo(path).Length);
 
-        buffer.Delete(42);
-        Assert.False(File.Exists(buffer.PathFor(42)));
+        buffer.Delete(path);
+        Assert.False(File.Exists(path));
 
-        buffer.Delete(42); // already gone: not an error
+        buffer.Delete(path); // already gone: not an error
+    }
+
+    [Fact]
+    public async Task Two_jobs_with_the_same_spooler_id_get_separate_files_and_deleting_one_leaves_the_other()
+    {
+        JobBuffer buffer = NewBuffer();
+
+        string first, second;
+        await using (Stream a = buffer.CreateFor(7, out first)) await a.WriteAsync(new byte[] { 1 });
+        await using (Stream b = buffer.CreateFor(7, out second)) await b.WriteAsync(new byte[] { 2, 2 });
+
+        Assert.NotEqual(first, second);
+        Assert.Equal(new byte[] { 1 }, await File.ReadAllBytesAsync(first));
+
+        buffer.Delete(second);
+
+        Assert.True(File.Exists(first));
+        Assert.Equal(new byte[] { 1 }, await File.ReadAllBytesAsync(first));
+    }
+
+    [Fact]
+    public void Delete_ignores_a_path_outside_the_buffer_directory()
+    {
+        JobBuffer buffer = NewBuffer();
+        string outside = Path.Combine(Path.GetTempPath(), "pb-outside-" + Guid.NewGuid().ToString("N"));
+        File.WriteAllText(outside, "keep");
+        try
+        {
+            buffer.Delete(outside);
+            Assert.True(File.Exists(outside));
+        }
+        finally { File.Delete(outside); }
     }
 }

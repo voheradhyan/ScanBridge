@@ -94,7 +94,7 @@ public sealed class SessionQueue
         catch (OperationCanceledException) when (_ct.IsCancellationRequested)
         {
             // Shutting down. Delete the file now rather than leave it for the next start's sweep.
-            _buffer.Delete(job.SpoolerJobId);
+            _buffer.Delete(job.BufferPath);
         }
         catch (Exception ex)
         {
@@ -130,6 +130,6 @@ public sealed class SessionQueue
     {
         try { tellSpooler(); }
         catch (Exception ex) { PrintLog.Logger.Warning(ex, "Spooler call for job {JobId} failed", job.SpoolerJobId); }
-        finally { _buffer.Delete(job.SpoolerJobId); }
+        finally { _buffer.Delete(job.BufferPath); }
     }
 }

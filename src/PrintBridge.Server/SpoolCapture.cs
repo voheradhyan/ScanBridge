@@ -129,6 +129,7 @@ public sealed class SpoolCapture : ISpoolSource
     private async Task HandleConnectionAsync(NamedPipeServerStream pipe, ChannelWriter<CapturedJob> output, CancellationToken ct)
     {
         uint? bufferedId = null;
+        string? bufferedPath = null;
         bool handedOff = false;
         try
         {
@@ -146,8 +147,9 @@ public sealed class SpoolCapture : ISpoolSource
                 bufferedId = job.JobId;
 
                 long length;
-                await using (Stream file = _buffer.CreateFor(job.JobId))
+                await using (Stream file = _buffer.CreateFor(job.JobId, out string path))
                 {
+                    bufferedPath = path;
                     await pipe.CopyToAsync(file, 81920, ct).ConfigureAwait(false);
                     await file.FlushAsync(ct).ConfigureAwait(false);
                     length = file.Length;
@@ -155,7 +157,7 @@ public sealed class SpoolCapture : ISpoolSource
 
                 await output.WriteAsync(new CapturedJob(
                     job.JobId, id.Owner!, SessionId: null, job.Document, job.Copies,
-                    _buffer.PathFor(job.JobId), length), ct).ConfigureAwait(false);
+                    bufferedPath, length), ct).ConfigureAwait(false);
                 handedOff = true;
             }
         }
@@ -168,7 +170,7 @@ public sealed class SpoolCapture : ISpoolSource
         finally
         {
             // Cancelled, failed or dropped before the queue owned it: no file may be left behind.
-            if (!handedOff && bufferedId is uint leftover) _buffer.Delete(leftover);
+            if (!handedOff && bufferedPath is not null) _buffer.Delete(bufferedPath);
         }
     }
 

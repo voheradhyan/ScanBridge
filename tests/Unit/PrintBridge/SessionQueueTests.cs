@@ -29,8 +29,9 @@ public sealed class SessionQueueTests : IDisposable
 
     private CapturedJob BufferedJob(uint id, System.Security.Principal.SecurityIdentifier owner)
     {
-        using (Stream s = _buffer.CreateFor(id)) s.WriteByte(1);
-        return Jobs.Make(id, owner, path: _buffer.PathFor(id));
+        string path;
+        using (Stream s = _buffer.CreateFor(id, out path)) s.WriteByte(1);
+        return Jobs.Make(id, owner, path: path);
     }
 
     [Fact]

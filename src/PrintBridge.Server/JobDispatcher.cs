@@ -37,7 +37,7 @@ public sealed class JobDispatcher
         catch (Exception ex)
         {
             PrintLog.Logger.Error(ex, "Job {JobId} could not be queued", job.SpoolerJobId);
-            _buffer?.Delete(job.SpoolerJobId);
+            _buffer?.Delete(job.BufferPath);
         }
     }
 
