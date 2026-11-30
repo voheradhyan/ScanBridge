@@ -30,6 +30,7 @@ internal sealed class FakeSpooler : ISpoolerJobControl
 internal sealed class FakeEvents : IEventSink
 {
     public List<(uint Id, string Reason)> Entries { get; } = new();
+    public void CaptureFailed(uint? jobId, string reason) { }
     public void JobFailed(CapturedJob job, string reason) { lock (Entries) Entries.Add((job.SpoolerJobId, reason)); }
 }
 

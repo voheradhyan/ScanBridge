@@ -16,14 +16,19 @@ namespace PrintBridge.Server;
 /// OWNER'S SPIKE MUST VERIFY: identifying the job. The pipe carries bytes only, so on each
 /// connection we ask the spooler (EnumJobs level 2 on the PrintBridge printer) for the job in
 /// JOB_STATUS_PRINTING. The spooler feeds a port one job at a time, so normally exactly one
-/// matches. If none or several match we log it and take the largest job id that is printing and
-/// not yet captured, which is a guess. If the spike shows that two users printing at once ever
-/// gets this wrong, switch to route 2 (a port monitor that is told the job id directly).
+/// matches. Controller ruling R10: anything other than exactly one printing job FAILS CLOSED:
+/// the bytes are discarded, the buffer is deleted, an event-log entry is written, and the job is
+/// failed if a single one can be named. Nothing is guessed, because a wrong guess prints one
+/// user's document on another user's PC. If the spike shows that two users printing at once
+/// lands here, switch to route 2 (a port monitor that is told the job id directly).
+///
+/// The owner is the SID in the job's security descriptor, never a user name resolved by
+/// NTAccount: an unqualified name can resolve to a different account. No SID means fail closed.
 ///
 /// JOB_INFO_2 has no session id, so <see cref="CapturedJob.SessionId"/> is always null and the
 /// router chooses the owner's most recently active session.
 ///
-/// Windows only; not unit-tested. Everything downstream is tested through the interfaces.
+/// Windows only; not unit-tested. The job-choice rule is <see cref="SpoolJobPicker"/>, which is.
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class SpoolCapture : ISpoolSource
@@ -31,13 +36,19 @@ public sealed class SpoolCapture : ISpoolSource
     public const string PipeName = "PrintBridge.Spool";
 
     private readonly JobBuffer _buffer;
+    private readonly IEventSink _events;
+    private readonly ISpoolerJobControl _spooler;
     private readonly string _printerName;
     private readonly HashSet<uint> _captured = new();
     private readonly object _capturedLock = new();
 
-    public SpoolCapture(JobBuffer buffer, string printerName = SpoolerJobControl.PrinterName)
+    public SpoolCapture(
+        JobBuffer buffer, IEventSink events, ISpoolerJobControl spooler,
+        string printerName = SpoolerJobControl.PrinterName)
     {
         _buffer = buffer;
+        _events = events;
+        _spooler = spooler;
         _printerName = printerName;
     }
 
@@ -60,29 +71,27 @@ public sealed class SpoolCapture : ISpoolSource
 
     private async Task AcceptLoopAsync(ChannelWriter<CapturedJob> output, CancellationToken ct)
     {
+        // A pipe instance must always exist, or the spooler sees "file not found" and fails the
+        // job. So the next instance is created before the current connection is handled.
+        NamedPipeServerStream? pending = null;
         try
         {
+            pending = CreatePipe();
             while (!ct.IsCancellationRequested)
             {
-                NamedPipeServerStream pipe = CreatePipe();
-                try
-                {
-                    await pipe.WaitForConnectionAsync(ct).ConfigureAwait(false);
-                }
-                catch
-                {
-                    pipe.Dispose();
-                    throw;
-                }
+                NamedPipeServerStream current = pending;
+                await current.WaitForConnectionAsync(ct).ConfigureAwait(false);
+                pending = CreatePipe();
 
-                // The spooler writes one job per connection and moves on to the next only when
-                // this one closes, so handling it inline keeps identification unambiguous.
-                await HandleConnectionAsync(pipe, output, ct).ConfigureAwait(false);
+                // The spooler writes one job per connection and starts the next only when this
+                // one closes, so handling it inline keeps identification unambiguous.
+                await HandleConnectionAsync(current, output, ct).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) { }
         finally
         {
+            pending?.Dispose();
             output.TryComplete();
         }
     }
@@ -106,20 +115,23 @@ public sealed class SpoolCapture : ISpoolSource
 
     private async Task HandleConnectionAsync(NamedPipeServerStream pipe, ChannelWriter<CapturedJob> output, CancellationToken ct)
     {
-        uint? jobId = null;
+        uint? bufferedId = null;
+        bool handedOff = false;
         try
         {
             using (pipe)
             {
-                Winspool.JobSnapshot? job = IdentifyPrintingJob();
-                if (job is null)
+                Identification id = IdentifyPrintingJob();
+                if (id.Job is null)
                 {
-                    Log.Logger.Warning("Spool pipe connection with no printing job on {Printer}; discarding its bytes", _printerName);
+                    FailClosed(id);
                     await DrainAsync(pipe, ct).ConfigureAwait(false);
                     return;
                 }
 
-                jobId = job.JobId;
+                Winspool.JobSnapshot job = id.Job;
+                bufferedId = job.JobId;
+
                 long length;
                 await using (Stream file = _buffer.CreateFor(job.JobId))
                 {
@@ -128,76 +140,92 @@ public sealed class SpoolCapture : ISpoolSource
                     length = file.Length;
                 }
 
-                SecurityIdentifier? owner = ResolveOwner(job.UserName);
-                if (owner is null)
-                {
-                    Log.Logger.Warning("Job {JobId}: could not resolve owner; dropping it", job.JobId);
-                    _buffer.Delete(job.JobId);
-                    return;
-                }
-
                 await output.WriteAsync(new CapturedJob(
-                    job.JobId, owner, SessionId: null, job.Document, job.Copies,
+                    job.JobId, job.Owner!, SessionId: null, job.Document, job.Copies,
                     _buffer.PathFor(job.JobId), length), ct).ConfigureAwait(false);
+                handedOff = true;
             }
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
             Log.Logger.Error(ex, "Capturing a spool job failed");
-            if (jobId is uint id) _buffer.Delete(id);
-        }
-    }
-
-    private static async Task DrainAsync(Stream pipe, CancellationToken ct)
-    {
-        await pipe.CopyToAsync(Stream.Null, 81920, ct).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// THE PART THE SPIKE MUST VERIFY. Picks the job this connection belongs to.
-    /// </summary>
-    private Winspool.JobSnapshot? IdentifyPrintingJob()
-    {
-        IntPtr printer = Winspool.Open(_printerName, Winspool.PRINTER_ACCESS_USE);
-        try
-        {
-            List<Winspool.JobSnapshot> printing;
-            lock (_capturedLock)
-            {
-                printing = Winspool.EnumJobsLevel2(printer)
-                    .Where(j => (j.Status & Winspool.JOB_STATUS_PRINTING) != 0 && !_captured.Contains(j.JobId))
-                    .ToList();
-            }
-
-            if (printing.Count == 0) return null;
-
-            if (printing.Count > 1)
-            {
-                // Ids only; no document names in logs.
-                Log.Logger.Warning("{Count} jobs printing on {Printer} ({Ids}); taking the largest id",
-                    printing.Count, _printerName, string.Join(",", printing.Select(j => j.JobId)));
-            }
-
-            Winspool.JobSnapshot chosen = printing.MaxBy(j => j.JobId)!;
-            lock (_capturedLock) _captured.Add(chosen.JobId);
-            return chosen;
+            if (bufferedId is uint failed) SafeFail(failed, "PrintBridge: the server could not capture the job");
         }
         finally
         {
-            Winspool.Close(printer);
+            // Cancelled, failed or dropped before the queue owned it: no file may be left behind.
+            if (!handedOff && bufferedId is uint leftover) _buffer.Delete(leftover);
         }
     }
 
-    private static SecurityIdentifier? ResolveOwner(string userName)
+    private void FailClosed(Identification id)
     {
+        string reason = id.Reason;
+        Log.Logger.Warning("Spool connection refused: {Reason}", reason);
+
+        try { _events.CaptureFailed(id.JobId, reason); }
+        catch (Exception ex) { Log.Logger.Warning(ex, "Event sink threw"); }
+
+        if (id.JobId is uint jobId) SafeFail(jobId, "PrintBridge: the server could not tell whose job this is");
+    }
+
+    private void SafeFail(uint jobId, string text)
+    {
+        try { _spooler.Fail(jobId, text); }
+        catch (Exception ex) { Log.Logger.Warning(ex, "Could not fail job {JobId}", jobId); }
+    }
+
+    private static async Task DrainAsync(Stream pipe, CancellationToken ct) =>
+        await pipe.CopyToAsync(Stream.Null, 81920, ct).ConfigureAwait(false);
+
+    /// <summary>The result of <see cref="IdentifyPrintingJob"/>: a job with a known owner, or why not.</summary>
+    private sealed record Identification(Winspool.JobSnapshot? Job, uint? JobId, string Reason);
+
+    /// <summary>
+    /// THE PART THE SPIKE MUST VERIFY. Picks the job this connection belongs to, or refuses.
+    /// </summary>
+    private Identification IdentifyPrintingJob()
+    {
+        IntPtr printer;
+        List<Winspool.JobSnapshot> all;
         try
         {
-            return (SecurityIdentifier)new NTAccount(userName).Translate(typeof(SecurityIdentifier));
+            printer = Winspool.Open(_printerName, Winspool.PRINTER_ACCESS_USE);
+            try { all = Winspool.EnumJobsLevel2(printer); }
+            finally { Winspool.Close(printer); }
         }
-        catch (Exception ex) when (ex is IdentityNotMappedException or SystemException)
+        catch (Exception ex)
         {
-            return null;
+            Log.Logger.Error(ex, "Could not read the spooler queue");
+            return new Identification(null, null, $"could not read the spooler queue on {_printerName}");
+        }
+
+        lock (_capturedLock)
+        {
+            // Ids no longer queued can be forgotten; the set stays as small as the queue.
+            _captured.IntersectWith(all.Select(j => j.JobId));
+
+            PickOutcome outcome = SpoolJobPicker.Choose(
+                all.Select(j => (j.JobId, j.Status)), _captured, out uint jobId, out IReadOnlyList<uint> candidates);
+
+            switch (outcome)
+            {
+                case PickOutcome.None:
+                    return new Identification(null, null, $"no job is printing on {_printerName}");
+
+                case PickOutcome.Ambiguous:
+                    // Ids only; no document names in logs.
+                    return new Identification(null, null,
+                        $"{candidates.Count} jobs are printing on {_printerName} ({string.Join(",", candidates)}); not guessing");
+            }
+
+            Winspool.JobSnapshot job = all.First(j => j.JobId == jobId);
+            if (job.Owner is null)
+                return new Identification(null, jobId, $"job {jobId} has no owner SID in its security descriptor");
+
+            _captured.Add(jobId);
+            return new Identification(job, jobId, "");
         }
     }
 }
