@@ -52,7 +52,7 @@ The installer:
   failed-job entries to it);
 - creates the data folder `%ProgramData%\PrintBridge` (with its `spool` and `logs` folders) itself,
   owned by Administrators and readable only by SYSTEM and Administrators. If something is already
-  there that is a junction or is owned by an ordinary user, the installer replaces it, and the
+  there that is a junction or is owned by an ordinary user, the installer sets it aside (renamed, never deleted, and named in its output) and recreates it, and the
   service refuses to start on such a folder (it says why in the event log);
 - lists **PrintBridge Server** in Settings > Apps > Installed apps; its uninstall runs
   `PrintBridge-Server.exe --uninstall` (asking for administrator rights) and removes the entry;

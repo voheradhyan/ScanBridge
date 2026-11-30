@@ -37,4 +37,13 @@ public sealed class ProtectedFolderTests
 
     [Fact]
     public void Owner_comparison_ignores_case() => Assert.True(ProtectedFolder.IsTrustedOwner("s-1-5-32-544"));
+
+    [Fact]
+    public void An_untrusted_folder_is_set_aside_beside_itself_with_a_random_suffix()
+    {
+        var id = Guid.Parse("0123456789abcdef0123456789abcdef");
+
+        Assert.Equal(@"C:\ProgramData\PrintBridge\spool.untrusted-0123456789abcdef0123456789abcdef",
+            ProtectedFolder.AsideName(@"C:\ProgramData\PrintBridge\spool\", id));
+    }
 }

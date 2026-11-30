@@ -168,10 +168,12 @@ public static class ServerInstaller
                 break;
 
             case EnsureProtectedDirectory d:
-                bool replaced = ProtectedFolder.EnsureForInstall(d.Path);
+                bool replaced = ProtectedFolder.EnsureForInstall(d.Path, out string? setAside);
                 Console.WriteLine(replaced
                     ? $"  secured      {d.Path} (replaced a folder that was not ours)"
                     : $"  secured      {d.Path}");
+                if (setAside is not null)
+                    Console.WriteLine($"  set aside    {setAside}  (owned by someone else; inspect it, then delete it yourself)");
                 break;
 
             case RegisterUninstallEntry r:

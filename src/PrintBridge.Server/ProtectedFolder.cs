@@ -63,21 +63,37 @@ public static class ProtectedFolder
         bool exists = info.Exists;
         if (!exists) return Judge(false, false, null);
 
-        bool reparse = info.Attributes.HasFlag(FileAttributes.ReparsePoint) || info.LinkTarget is not null;
+        if (IsLink(info)) return Judge(true, true, null);
+
         // Owner is only read once it is known not to be a link: GetAccessControl follows the link.
-        string? owner = reparse
-            ? null
-            : (info.GetAccessControl().GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier)?.Value;
-        return Judge(true, reparse, owner);
+        string? owner = (info.GetAccessControl().GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier)?.Value;
+
+        // The folder could have been swapped for a junction while the owner was read: look again, so an
+        // owner read from a link's target is never taken as the folder's own.
+        return IsLink(info) ? Judge(true, true, null) : Judge(true, false, owner);
     }
+
+    private static bool IsLink(DirectoryInfo info)
+    {
+        info.Refresh();
+        return info.Attributes.HasFlag(FileAttributes.ReparsePoint) || info.LinkTarget is not null;
+    }
+
+    /// <summary>Where an untrusted folder is moved to: beside it, with a random suffix so it cannot collide or be pre-created.</summary>
+    public static string AsideName(string path, Guid id) => path.TrimEnd('\\', '/') + ".untrusted-" + id.ToString("N");
 
     /// <summary>
     /// For the elevated installer: leaves <paramref name="path"/> a real, protected folder owned by
-    /// Administrators, replacing a redirected or foreign one. Returns true if something was replaced.
+    /// Administrators, replacing a redirected or foreign one. A link is removed as a link. A foreign real folder is
+    /// never deleted (its tree is user-controlled and could be swapped for a junction mid-walk, an arbitrary
+    /// delete as administrator): it is renamed aside to <see cref="AsideName"/> and the new path is reported.
     /// </summary>
+    /// <param name="setAside">The path the foreign folder was moved to, or null.</param>
+    /// <returns>True if something was replaced.</returns>
     [SupportedOSPlatform("windows")]
-    public static bool EnsureForInstall(string path)
+    public static bool EnsureForInstall(string path, out string? setAside)
     {
+        setAside = null;
         bool replaced = false;
         for (int attempt = 0; attempt < 3; attempt++)
         {
@@ -85,6 +101,8 @@ public static class ProtectedFolder
             switch (verdict)
             {
                 case FolderVerdict.Trusted:
+                    // Immediately before hardening: it must still be a real folder (not swapped since the inspection).
+                    if (Inspect(path) != FolderVerdict.Trusted) break;
                     SecureDirectory.HardenForSystemOnly(path);
                     return replaced;
 
@@ -93,9 +111,15 @@ public static class ProtectedFolder
                     new DirectoryInfo(path).Create(SecureDirectory.SystemOnlyPolicy());
                     break; // re-inspect: someone may have won the race to create it
 
+                case FolderVerdict.WrongOwner:
+                    setAside = AsideName(path, Guid.NewGuid());
+                    Directory.Move(path, setAside);
+                    replaced = true;
+                    break;
+
                 default:
-                    // A link is removed as a link (its target is untouched); a foreign real folder is removed with its contents.
-                    Directory.Delete(path, recursive: verdict == FolderVerdict.WrongOwner);
+                    // A link: removed as a link, non-recursively (its target is untouched).
+                    Directory.Delete(path, recursive: false);
                     replaced = true;
                     break;
             }
