@@ -235,7 +235,7 @@ Neither → it never left the server.
 
 **Windows Fax and Scan and the Windows Scan app never show it.** They are WIA-only. A
 virtual WIA device needs a Microsoft-signed driver. Every TWAIN program works — Acrobat,
-NAPS2, ABBYY, ERP and document-management software. TSScan has exactly the same boundary.
+NAPS2, ABBYY, ERP and document-management software. This is a limit of the Windows driver-signing rules, not of ScanBridge.
 
 **All your scanners show "Wia" in the Interface column.** Correct. Windows also
 re-presents every WIA scanner as a fake TWAIN entry named `WIA-<name>`; those duplicates

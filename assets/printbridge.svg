@@ -1,0 +1,19 @@
+<!--
+  PrintBridge product mark. The RemoteBridge Suite bridge, with a page hanging beneath the
+  deck: a white sheet carrying two teal lines. Same tile, same two tones as the suite mark.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="PrintBridge">
+  <rect width="512" height="512" rx="92" fill="#214A8C"/>
+
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round" stroke-width="22">
+    <path d="M152 130V268 M360 130V268"/>
+    <path d="M60 268C100 236 128 190 152 130C190 214 220 236 256 236C292 236 322 214 360 130C384 190 412 236 452 268"/>
+  </g>
+  <rect x="56" y="268" width="400" height="30" rx="15" fill="#2EC4B6"/>
+
+  <rect x="186" y="336" width="140" height="100" rx="14" fill="#FFFFFF"/>
+  <g fill="#2EC4B6">
+    <rect x="210" y="364" width="92" height="16" rx="8"/>
+    <rect x="210" y="394" width="60" height="16" rx="8"/>
+  </g>
+</svg>

@@ -5,6 +5,8 @@
 | File | What it is |
 |---|---|
 | `scanbridge.svg` | Primary mark, 512×512, drawn full-bleed on a rounded tile that carries its own background. White ink on Bridge Navy. This is the 256px-and-up artwork; the smaller `.ico` frames are deliberately not this drawing. |
+| `remotebridge.svg` | RemoteBridge Suite mark: white towers and cable on Bridge Navy (`#214A8C`), deck in Span Teal (`#2EC4B6`). `printbridge.svg` and `scanbridge.svg` reuse the same bridge and add a page or a scan beam beneath the deck. |
+| `remotebridge.ico` | Suite icon, frames 16/24/32/48/64/256, generated from `remotebridge.svg` by `installer/tools/make_ico.py` (Pillow + cairosvg). |
 | `scanbridge-mono.svg` | The same shape with no tile, stroked in `currentColor`, so it takes the colour of the text it sits in. For a README header, a print, a XAML `Fill` binding — anywhere the host supplies its own background. Not for the tray; see below. |
 | `scanbridge.ico` | Windows icon, 7 frames (16, 24, 32, 48, 64, 128, 256 px), 32-bit BGRA with real alpha. This is what an `.exe`, a shortcut, or a `NotifyIcon` in the tray actually loads — SVG is not a native Windows icon format, so this file, not the SVGs above, is what most users see day to day. |
 | `social-preview.png` | 1280×640 card for GitHub's **Settings → General → Social preview**. A repository has no icon of its own; this is the only image it owns, and it is what appears when the link is pasted into Slack, X or LinkedIn. |
