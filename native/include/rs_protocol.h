@@ -14,6 +14,25 @@
 #include <vector>
 #include <stdexcept>
 
+// The product this binary is built for. Pass /DRS_PRODUCT=PrintBridge (a bare identifier, no
+// quotes) to build the PrintBridge flavour; with no define everything below is exactly the
+// ScanBridge string it has always been. Every name derived from it must match
+// ScanBridge.Protocol/ProtocolNames.cs and ScanBridge.Common/ProductIdentity.cs.
+//
+// Two-level macros so RS_PRODUCT is expanded before it is stringified: RS_STR(RS_PRODUCT)
+// yields "PrintBridge", not "RS_PRODUCT". The wide form pastes L onto the already-narrow
+// literal after that expansion. Adjacent literals of the same width concatenate, so
+// RS_PRODUCT_W L".Agent" is L"PrintBridge.Agent".
+#ifndef RS_PRODUCT
+#define RS_PRODUCT ScanBridge
+#endif
+#define RS_STR_IMPL(x) #x
+#define RS_STR(x) RS_STR_IMPL(x)
+#define RS_WIDEN_IMPL(x) L##x
+#define RS_WIDEN(x) RS_WIDEN_IMPL(x)
+#define RS_PRODUCT_A RS_STR(RS_PRODUCT)
+#define RS_PRODUCT_W RS_WIDEN(RS_STR(RS_PRODUCT))
+
 namespace rs {
 
 // ------------------------------------------------------------------ constants
@@ -24,9 +43,14 @@ constexpr size_t   kHeaderSize = 12;
 constexpr uint32_t kMaxPayload = 32 * 1024;
 constexpr uint32_t kMaxFrameSize = static_cast<uint32_t>(kHeaderSize) + kMaxPayload;
 constexpr int      kDefaultCreditWindow = 64;
-constexpr wchar_t  kDvcChannelNameW[] = L"ScanBridge";
-constexpr char     kDvcChannelNameA[] = "ScanBridge";
-constexpr wchar_t  kAgentPipeName[] = L"ScanBridge.Agent";
+constexpr wchar_t  kDvcChannelNameW[] = RS_PRODUCT_W;
+constexpr char     kDvcChannelNameA[] = RS_PRODUCT_A;
+constexpr wchar_t  kAgentPipeName[] = RS_PRODUCT_W L".Agent";
+// Per-user DPAPI-protected secret lives at HKCU\<this key>, value "Secret".
+constexpr wchar_t  kSecretKeyPath[] = L"Software\\" RS_PRODUCT_W;
+// HMAC labels of the agent handshake; must equal ProtocolNames.InitiatorLabel / ResponderLabel.
+constexpr char     kInitiatorLabel[] = RS_PRODUCT_A "/v1/initiator";
+constexpr char     kResponderLabel[] = RS_PRODUCT_A "/v1/responder";
 constexpr uint32_t kHeartbeatIntervalMs = 15000;
 constexpr uint32_t kHeartbeatTimeoutMs = 45000;
 constexpr size_t   kNonceLength = 32;

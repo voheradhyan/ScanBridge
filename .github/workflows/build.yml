@@ -99,7 +99,7 @@ jobs:
       # by writing this workflow, which is a fair argument for having one.
 
       - name: Build native components, both bitnesses
-        # Builds ScanBridge.ds, ScanBridge.DvcPlugin.dll, and the diagnostic tools (dstest,
+        # Builds ScanBridge.ds, ScanBridge.DvcPlugin.dll, PrintBridge.DvcPlugin.dll, and the diagnostic tools (dstest,
         # dsmenum, dsmprobe, pipetest) for x86 and x64. See native\build.cmd.
         shell: cmd
         run: native\build.cmd both
@@ -121,3 +121,21 @@ jobs:
       - name: Run the native transport test, x86 (no scanner or hardware needed)
         shell: cmd
         run: build\x86\pipetest.exe
+
+      # The PrintBridge DVC plugin is the same plugin.cpp compiled with /DRS_PRODUCT=PrintBridge.
+      # These steps fail if that second pass did not produce a DLL, if it lacks the export mstsc
+      # resolves by name, or if the product define did not reach the channel name. dumpbin is not
+      # on PATH in a plain cmd step (build.cmd sets up the toolchain privately), so the export is
+      # checked with findstr: a named export is stored as plain ASCII in the DLL's export table.
+      # findstr exits non-zero when it finds nothing, and a missing file is an error too.
+      - name: Check the PrintBridge DVC plugin exports VirtualChannelGetInstance, x64
+        shell: cmd
+        run: findstr /C:"VirtualChannelGetInstance" build\x64\PrintBridge.DvcPlugin.dll
+
+      - name: Check the PrintBridge DVC plugin carries its own channel name, x64
+        shell: cmd
+        run: findstr /C:"PrintBridge" build\x64\PrintBridge.DvcPlugin.dll
+
+      - name: Check the PrintBridge DVC plugin carries its own channel name, x86
+        shell: cmd
+        run: findstr /C:"PrintBridge" build\x86\PrintBridge.DvcPlugin.dll

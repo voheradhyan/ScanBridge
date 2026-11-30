@@ -1,6 +1,6 @@
 @echo off
 setlocal enabledelayedexpansion
-rem Builds the native components for both bitnesses.
+rem Builds the native components for both bitnesses (the DVC plugin once per product).
 rem   x64 -> loaded by 64-bit hosts (Acrobat, most modern apps) and by mstsc.exe
 rem   x86 -> loaded by 32-bit hosts, which is still most line-of-business ERP software
 rem
@@ -86,6 +86,11 @@ link %LFLAGS% /DEF:"%ROOT%ScanBridge.TwainDS\ScanBridge.def" ^
      kernel32.lib user32.lib advapi32.lib shell32.lib ole32.lib windowscodecs.lib bcrypt.lib crypt32.lib
 if errorlevel 1 goto :failed
 
+rem One plugin source, built once per product. ScanBridge is compiled with no RS_PRODUCT
+rem define (its default), so its strings stay exactly what they have always been; PrintBridge
+rem passes /DRS_PRODUCT=PrintBridge, which renames the channel, agent pipe, secret key, handshake
+rem labels and log locations in rs_protocol.h / rs_log.h. Separate object files per product so
+rem the two passes cannot pick up each other's output.
 echo --- ScanBridge.DvcPlugin.dll
 if exist "%ROOT%ScanBridge.DvcPlugin\plugin.cpp" (
     cl %CFLAGS% "%ROOT%ScanBridge.DvcPlugin\plugin.cpp" /Fo:plugin.obj
@@ -93,6 +98,15 @@ if exist "%ROOT%ScanBridge.DvcPlugin\plugin.cpp" (
 
     link %LFLAGS% /DEF:"%ROOT%ScanBridge.DvcPlugin\Plugin.def" ^
          /OUT:ScanBridge.DvcPlugin.dll plugin.obj ^
+         kernel32.lib user32.lib advapi32.lib shell32.lib ole32.lib oleaut32.lib bcrypt.lib crypt32.lib
+    if errorlevel 1 goto :failed
+
+    echo --- PrintBridge.DvcPlugin.dll
+    cl %CFLAGS% /DRS_PRODUCT=PrintBridge "%ROOT%ScanBridge.DvcPlugin\plugin.cpp" /Fo:plugin.printbridge.obj
+    if errorlevel 1 goto :failed
+
+    link %LFLAGS% /DEF:"%ROOT%ScanBridge.DvcPlugin\Plugin.def" ^
+         /OUT:PrintBridge.DvcPlugin.dll plugin.printbridge.obj ^
          kernel32.lib user32.lib advapi32.lib shell32.lib ole32.lib oleaut32.lib bcrypt.lib crypt32.lib
     if errorlevel 1 goto :failed
 )

@@ -52,7 +52,7 @@ public:
             // follow the impersonated identity — yielding a valid secret belonging to the wrong
             // user, and a link the tray agent refuses for no visible reason.
             std::vector<uint8_t> secret =
-                loadProtectedSecretOnCleanThread(L"Software\\ScanBridge", L"Secret");
+                loadProtectedSecretOnCleanThread(kSecretKeyPath, L"Secret");
 
             RS_LOG_INFO("shared secret loaded: key %s, user %S (calling thread impersonating: %s)",
                         secretFingerprint(secret).c_str(),
@@ -363,7 +363,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         // where the mapping was already correct; the reads also name their hive explicitly.
         RegDisablePredefinedCache();
 
-        RS_LOG_INFO("ScanBridge DVC plugin loaded into pid %lu", GetCurrentProcessId());
+        RS_LOG_INFO(RS_PRODUCT_A " DVC plugin loaded into pid %lu", GetCurrentProcessId());
     }
     return TRUE;
 }
