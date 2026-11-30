@@ -22,8 +22,11 @@ namespace PrintBridge.Server;
 /// user's document on another user's PC. If the spike shows that two users printing at once
 /// lands here, switch to route 2 (a port monitor that is told the job id directly).
 ///
-/// The owner is the SID in the job's security descriptor, never a user name resolved by
-/// NTAccount: an unqualified name can resolve to a different account. No SID means fail closed.
+/// OWNER'S SPIKE MUST ALSO VERIFY: owner resolution (ruling R11). The spooler does not give a
+/// job's security descriptor, so JOB_INFO_2.pUserName is matched against the users logged on to
+/// this server (WTS sessions + session tokens, see <see cref="OwnerResolver"/>). Exactly one
+/// distinct SID must match, otherwise fail closed. Check what form pUserName takes for local,
+/// domain and Entra-joined users.
 ///
 /// JOB_INFO_2 has no session id, so <see cref="CapturedJob.SessionId"/> is always null and the
 /// router chooses the owner's most recently active session.
@@ -141,7 +144,7 @@ public sealed class SpoolCapture : ISpoolSource
                 }
 
                 await output.WriteAsync(new CapturedJob(
-                    job.JobId, job.Owner!, SessionId: null, job.Document, job.Copies,
+                    job.JobId, id.Owner!, SessionId: null, job.Document, job.Copies,
                     _buffer.PathFor(job.JobId), length), ct).ConfigureAwait(false);
                 handedOff = true;
             }
@@ -180,7 +183,7 @@ public sealed class SpoolCapture : ISpoolSource
         await pipe.CopyToAsync(Stream.Null, 81920, ct).ConfigureAwait(false);
 
     /// <summary>The result of <see cref="IdentifyPrintingJob"/>: a job with a known owner, or why not.</summary>
-    private sealed record Identification(Winspool.JobSnapshot? Job, uint? JobId, string Reason);
+    private sealed record Identification(Winspool.JobSnapshot? Job, SecurityIdentifier? Owner, uint? JobId, string Reason);
 
     /// <summary>
     /// THE PART THE SPIKE MUST VERIFY. Picks the job this connection belongs to, or refuses.
@@ -198,7 +201,7 @@ public sealed class SpoolCapture : ISpoolSource
         catch (Exception ex)
         {
             Log.Logger.Error(ex, "Could not read the spooler queue");
-            return new Identification(null, null, $"could not read the spooler queue on {_printerName}");
+            return new Identification(null, null, null, $"could not read the spooler queue on {_printerName}");
         }
 
         lock (_capturedLock)
@@ -212,20 +215,30 @@ public sealed class SpoolCapture : ISpoolSource
             switch (outcome)
             {
                 case PickOutcome.None:
-                    return new Identification(null, null, $"no job is printing on {_printerName}");
+                    return new Identification(null, null, null, $"no job is printing on {_printerName}");
 
                 case PickOutcome.Ambiguous:
                     // Ids only; no document names in logs.
-                    return new Identification(null, null,
+                    return new Identification(null, null, null,
                         $"{candidates.Count} jobs are printing on {_printerName} ({string.Join(",", candidates)}); not guessing");
             }
 
             Winspool.JobSnapshot job = all.First(j => j.JobId == jobId);
-            if (job.Owner is null)
-                return new Identification(null, jobId, $"job {jobId} has no owner SID in its security descriptor");
+
+            SecurityIdentifier? owner;
+            try { owner = OwnerResolver.Resolve(job.UserName, WtsSessions.LoggedOn()); }
+            catch (Exception ex)
+            {
+                Log.Logger.Error(ex, "Could not list logged-on users");
+                owner = null;
+            }
+
+            if (owner is null)
+                return new Identification(null, null, jobId,
+                    $"job {jobId}: the submitting user does not match exactly one logged-on user");
 
             _captured.Add(jobId);
-            return new Identification(job, jobId, "");
+            return new Identification(job, owner, jobId, "");
         }
     }
 }
