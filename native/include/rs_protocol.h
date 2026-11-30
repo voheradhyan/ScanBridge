@@ -77,6 +77,14 @@ enum class MsgType : uint16_t {
     FlowCredit = 0x30,
     Heartbeat = 0x40,
     Disconnect = 0x41,
+    // PrintBridge (0x50-0x55, same numbers as the managed protocol). The native side only relays
+    // these; PrintJobData is named because the plugin keeps its per-frame log line at DEBUG.
+    PrintJobBegin = 0x50,
+    PrintJobData = 0x51,
+    PrintJobEnd = 0x52,
+    PrintJobCancel = 0x53,
+    PrintResult = 0x54,
+    PrintTargetInfo = 0x55,
 };
 
 enum class PeerRole : uint8_t {

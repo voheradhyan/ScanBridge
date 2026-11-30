@@ -254,6 +254,51 @@ inline std::vector<uint8_t> loadProtectedSecretOnCleanThread(
     return secret;
 }
 
+// ------------------------------------------------- who is serving the pipe
+
+/// The user SID (TOKEN_USER) of a token handle, or empty on any failure.
+inline std::vector<BYTE> tokenUser(HANDLE token) {
+    DWORD needed = 0;
+    GetTokenInformation(token, TokenUser, nullptr, 0, &needed);
+    if (needed == 0) return {};
+    std::vector<BYTE> buffer(needed);
+    if (!GetTokenInformation(token, TokenUser, buffer.data(), needed, &needed)) return {};
+    return buffer;
+}
+
+/// True when the process serving `pipe` runs as the same user as this process.
+///
+/// Pipe names are global, so on a machine with several users another user could create the
+/// agent's pipe name first and receive whatever the client sends it (scans, or print jobs). The
+/// server's DACL only says who may *connect*; nothing tells the client who it connected to. So ask
+/// Windows who serves the pipe (GetNamedPipeServerProcessId), read that process's token user, and
+/// require it to be ours. Fails closed: if any step cannot be done, the answer is "not verified".
+inline bool pipeServerIsSameUser(HANDLE pipe) {
+    ULONG serverPid = 0;
+    if (!GetNamedPipeServerProcessId(pipe, &serverPid) || serverPid == 0) return false;
+
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, serverPid);
+    if (!process) return false;
+
+    bool same = false;
+    HANDLE serverToken = nullptr;
+    HANDLE ownToken = nullptr;
+    if (OpenProcessToken(process, TOKEN_QUERY, &serverToken) &&
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &ownToken)) {
+        std::vector<BYTE> server = tokenUser(serverToken);
+        std::vector<BYTE> own = tokenUser(ownToken);
+        if (!server.empty() && !own.empty()) {
+            same = EqualSid(reinterpret_cast<TOKEN_USER*>(server.data())->User.Sid,
+                            reinterpret_cast<TOKEN_USER*>(own.data())->User.Sid) != FALSE;
+        }
+    }
+
+    if (serverToken) CloseHandle(serverToken);
+    if (ownToken) CloseHandle(ownToken);
+    CloseHandle(process);
+    return same;
+}
+
 // -------------------------------------------------------------- pipe client
 
 /// Framed client for one named-pipe connection.
@@ -318,6 +363,13 @@ public:
             // ERROR_FILE_NOT_FOUND means the server has not created the pipe yet; poll.
             if (error == ERROR_FILE_NOT_FOUND) Sleep(100);
             else WaitNamedPipeW(path.c_str(), remaining);
+        }
+
+        // Before a byte is sent: is the other end really this user's own agent?
+        if (!pipeServerIsSameUser(opened)) {
+            CloseHandle(opened);
+            throw PipeError("refusing to use the pipe: it is not served by this user's own " RS_PRODUCT_A
+                            " agent", ERROR_ACCESS_DENIED);
         }
 
         DWORD mode = PIPE_READMODE_BYTE;

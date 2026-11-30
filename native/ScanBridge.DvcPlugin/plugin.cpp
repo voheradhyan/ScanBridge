@@ -105,8 +105,10 @@ public:
             static_cast<uint16_t>(data[2]) | (static_cast<uint16_t>(data[3]) << 8));
 
         // FlowCredit rides alongside the page data - one per data frame - so it belongs with it
-        // at DEBUG rather than among the few lines that describe what the scan did.
-        if (type == rs::MsgType::ScanPageData || type == rs::MsgType::FlowCredit) {
+        // at DEBUG rather than among the few lines that describe what the scan did. A print job's
+        // data frames (32 KB each) are the same: a 100 MB job would otherwise write ~3,000 INFO lines.
+        if (type == rs::MsgType::ScanPageData || type == rs::MsgType::PrintJobData ||
+            type == rs::MsgType::FlowCredit) {
             RS_LOG_DEBUG("%s: bulk, %lu bytes", direction, static_cast<unsigned long>(size));
             return;
         }
