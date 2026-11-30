@@ -128,8 +128,8 @@ if (-not $printer) {
             "Must be the Local Port \\.\pipe\PrintBridge.Spool. Re-run the installer."
     }
 
-    if ($printer.Shared) { Write-Ok "Shared" "yes" }
-    else { Write-Note "Shared" "no" "Normally shared. Re-run the installer if users cannot see it." }
+    if ($printer.Shared) { Write-Bad "Shared" "yes" "PrintBridge's printer must not be shared: a share opens a network path to it. Re-run the installer (it recreates the printer unshared)." }
+    else { Write-Ok "Shared" "no (correct: sessions see local printers without sharing)" }
 
     $stuck = @(Get-PrintJob -PrinterName 'PrintBridge' -ErrorAction SilentlyContinue)
     if ($stuck.Count -eq 0) {
@@ -188,6 +188,19 @@ if (-not (Test-Path $spool)) {
     Write-Note "Buffer folder" "not created yet" "It appears the first time the service starts."
 } else {
     Write-Ok "Buffer folder" $spool
+
+    # The data folder must be a real folder owned by Administrators or SYSTEM, not a junction or a user's folder.
+    foreach ($folder in @((Split-Path $spool -Parent), $spool)) {
+        $item = Get-Item -LiteralPath $folder -Force -ErrorAction SilentlyContinue
+        if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            Write-Bad "Data folder" "$folder is a junction or link" "Delete it and re-run the installer as an administrator."
+        } elseif ($item) {
+            $owner = (Get-Acl -LiteralPath $folder).Owner
+            if ($owner -notmatch '(Administrators|SYSTEM)$') {
+                Write-Bad "Data folder owner" "$folder is owned by $owner" "Re-run the installer as an administrator; it recreates the folder."
+            }
+        }
+    }
 
     $acl = Get-Acl $spool
     $broad = $acl.Access | Where-Object {

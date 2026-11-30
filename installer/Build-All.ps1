@@ -324,6 +324,10 @@ Copy-Item (Join-Path $scriptRoot 'ALLOW-DIRECT-CONNECTION.bat') -Destination $cl
 Copy-Item (Join-Path $scriptRoot 'COLLECT-LOGS.bat')          -Destination $clientOut -Force
 Copy-Item (Join-Path $scriptRoot 'Collect-Logs.ps1')          -Destination $clientOut -Force
 Copy-Item (Join-Path $scriptRoot 'TURN-ON-LOGGING-MY-PC.bat') -Destination $clientOut -Force
+# PrintBridge's PC-side diagnostics (the docs tell people to run these).
+Copy-Item (Join-Path $scriptRoot 'PB-SELF-TEST.bat')          -Destination $clientOut -Force
+Copy-Item (Join-Path $scriptRoot 'PB-COLLECT-LOGS.bat')       -Destination $clientOut -Force
+Copy-Item (Join-Path $scriptRoot 'Collect-PrintLogs.ps1')     -Destination $clientOut -Force
 Copy-Item (Join-Path $scriptRoot 'READ-ME-FIRST-CLIENT.txt') `
     -Destination (Join-Path $clientOut 'READ-ME-FIRST.txt') -Force
 
@@ -336,6 +340,11 @@ Copy-Item (Join-Path $scriptRoot 'TEST-WITH-NAPS2-LOCALLY.ps1') -Destination $se
 Copy-Item (Join-Path $scriptRoot 'PAIR-WITH-MY-PC.bat')    -Destination $serverOut -Force
 Copy-Item (Join-Path $scriptRoot 'COLLECT-LOGS.bat')       -Destination $serverOut -Force
 Copy-Item (Join-Path $scriptRoot 'Collect-Logs.ps1')       -Destination $serverOut -Force
+# PrintBridge's server-side diagnostics (the docs tell administrators to run these).
+Copy-Item (Join-Path $scriptRoot 'PB-CHECK-SERVER.bat')    -Destination $serverOut -Force
+Copy-Item (Join-Path $scriptRoot 'Check-PrintServer.ps1')  -Destination $serverOut -Force
+Copy-Item (Join-Path $scriptRoot 'PB-COLLECT-LOGS.bat')    -Destination $serverOut -Force
+Copy-Item (Join-Path $scriptRoot 'Collect-PrintLogs.ps1')  -Destination $serverOut -Force
 
 Copy-Item (Join-Path $scriptRoot 'READ-ME-FIRST-SERVER.txt') `
     -Destination (Join-Path $serverOut 'READ-ME-FIRST.txt') -Force
