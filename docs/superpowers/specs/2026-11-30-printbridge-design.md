@@ -288,3 +288,37 @@ The items marked *(Builder's call)* above, plus: exact class layout, the PrintTi
 for input bins (printer-specific namespaces), logging detail, icons, and the order of
 milestones. Suggested milestone order: identity refactor → spool capture spike → PC printing
 of a local XPS file with settings → protocol + channel → installers → docs.
+
+## 9. Revision, 30 Nov 2026: RemoteBridge Suite
+
+The owner revised the packaging (this replaces B1 in §5.2 and the "two executables" in §2.5)
+and added branding work. These decisions are the owner's:
+
+- **One suite, two engines.** The product family is **RemoteBridge Suite**. Its two parts keep
+  the names **ScanBridge** and **PrintBridge**. Underneath they stay separate: own service,
+  own DVC channel, own pipes, registry keys and folders. Every ScanBridge internal name stays
+  unchanged, so existing installs keep working.
+- **Server: one installer.** `RemoteBridge-Server.exe` is a setup window with two checkboxes
+  (Scanning, Printing; both on by default). It embeds `ScanBridge-Server.exe` and
+  `PrintBridge-Server.exe`, lays them down and runs their own `--install`/`--uninstall`. The
+  engines stay separate processes and services. `--install [--scan] [--print]` and
+  `--uninstall` remain for unattended use.
+- **PC: one tray app.** `RemoteBridge-Client.exe` is the evolved ScanBridge client. It has one
+  tray icon and one window with **Scan** and **Print** tabs. It hosts the ScanBridge agent and
+  the PrintBridge PC session in one process, each on its own pipe and channel. Scanner drivers
+  stay isolated in ScanHost as today. Its installer registers both RDP add-ins and migrates an
+  existing `ScanBridge-Client` install (removing the old Run key and shortcut, and keeping
+  settings and secrets, which live under unchanged ScanBridge paths).
+  - *My call, consequence:* because one PC process hosts both products, `ProductIdentity` is
+    passed explicitly to PrintBridge code rather than set process-wide. Static helpers keep
+    defaulting to ScanBridge.
+- **No third-party product or company names anywhere in the repo.** Competitor names,
+  "comparable to" lines and vendor-lineage notes are removed. Microsoft/Windows technology names
+  (RDP, TWAIN, WIA, XPS, mstsc) and the host applications used in testing (NAPS2, Acrobat)
+  stay, since they describe compatibility, not origin.
+- **Professional look.** The tray app and both setup windows are redesigned (via the
+  frontend-design skill), with no emoji. Icons come from Windows' built-in Fluent icon font
+  (`Segoe Fluent Icons`, falling back to `Segoe MDL2 Assets` on Windows 10). A RemoteBridge
+  Suite logo SVG/ICO set is added. The README becomes a product-style page.
+- **Repository** renamed on GitHub to `RemoteBridge-Suite` at the end. `ScanBridge.sln` becomes
+  `RemoteBridge.sln`.
