@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Security.Principal;
 
 namespace PrintBridge.Server;
 
@@ -72,7 +73,7 @@ internal static class Winspool
     }
 
     /// <summary>What the pipeline needs from a JOB_INFO_2, with the strings already copied out.</summary>
-    public sealed record JobSnapshot(uint JobId, string UserName, string Document, uint Status, int Copies);
+    public sealed record JobSnapshot(uint JobId, SecurityIdentifier? Owner, string Document, uint Status, int Copies);
 
     [DllImport("winspool.drv", EntryPoint = "OpenPrinterW", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern bool OpenPrinter(string pPrinterName, out IntPtr phPrinter, ref PRINTER_DEFAULTS pDefault);
@@ -109,38 +110,73 @@ internal static class Winspool
 
     public static void Close(IntPtr handle) => ClosePrinter(handle);
 
-    /// <summary>All jobs currently queued on the printer (JOB_INFO_2).</summary>
+    /// <summary>
+    /// All jobs currently queued on the printer (JOB_INFO_2).
+    ///
+    /// The size query and the read are two calls and the queue can grow between them, so the read
+    /// is retried on ERROR_INSUFFICIENT_BUFFER. Any other failure throws: "no jobs" must only ever
+    /// mean the spooler said there are none.
+    /// </summary>
     public static List<JobSnapshot> EnumJobsLevel2(IntPtr printer)
     {
-        EnumJobs(printer, 0, uint.MaxValue, 2, IntPtr.Zero, 0, out uint needed, out _);
-        if (needed == 0) return new List<JobSnapshot>();
+        bool ok = EnumJobs(printer, 0, uint.MaxValue, 2, IntPtr.Zero, 0, out uint needed, out uint returned);
+        if (ok) return new List<JobSnapshot>(); // succeeded with a zero-size buffer: nothing queued
+        int firstError = Marshal.GetLastWin32Error();
+        if (firstError != ErrorInsufficientBuffer) throw new Win32Exception(firstError, "EnumJobs (size query)");
 
-        IntPtr buffer = Marshal.AllocHGlobal((int)needed);
-        try
+        for (int attempt = 0; attempt < 8; attempt++)
         {
-            if (!EnumJobs(printer, 0, uint.MaxValue, 2, buffer, needed, out _, out uint returned))
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "EnumJobs");
-
-            var jobs = new List<JobSnapshot>((int)returned);
-            int stride = Marshal.SizeOf<JOB_INFO_2>();
-            for (int i = 0; i < returned; i++)
+            IntPtr buffer = Marshal.AllocHGlobal((int)Math.Max(needed, 1));
+            try
             {
-                var info = Marshal.PtrToStructure<JOB_INFO_2>(buffer + i * stride);
-                jobs.Add(new JobSnapshot(
-                    info.JobId,
-                    Marshal.PtrToStringUni(info.pUserName) ?? "",
-                    Marshal.PtrToStringUni(info.pDocument) ?? "",
-                    info.Status,
-                    ReadCopies(info.pDevMode)));
-            }
+                if (EnumJobs(printer, 0, uint.MaxValue, 2, buffer, needed, out uint nowNeeded, out returned))
+                    return Parse(buffer, returned);
 
-            return jobs;
+                int error = Marshal.GetLastWin32Error();
+                if (error != ErrorInsufficientBuffer) throw new Win32Exception(error, "EnumJobs");
+                needed = Math.Max(nowNeeded, needed + 1);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
         }
-        finally
-        {
-            Marshal.FreeHGlobal(buffer);
-        }
+
+        throw new InvalidOperationException("EnumJobs: the queue kept growing; gave up after 8 attempts");
     }
+
+    private static List<JobSnapshot> Parse(IntPtr buffer, uint returned)
+    {
+        var jobs = new List<JobSnapshot>((int)returned);
+        int stride = Marshal.SizeOf<JOB_INFO_2>();
+        for (int i = 0; i < returned; i++)
+        {
+            var info = Marshal.PtrToStructure<JOB_INFO_2>(buffer + i * stride);
+            jobs.Add(new JobSnapshot(
+                info.JobId,
+                OwnerOf(info.pSecurityDescriptor),
+                Marshal.PtrToStringUni(info.pDocument) ?? "",
+                info.Status,
+                ReadCopies(info.pDevMode)));
+        }
+
+        return jobs;
+    }
+
+    /// <summary>
+    /// The owner SID from the job's security descriptor. Null when there is no descriptor or no
+    /// owner, and the caller then fails closed. A user name is deliberately not used: an
+    /// unqualified name can resolve to a different account than the one that printed.
+    /// </summary>
+    private static SecurityIdentifier? OwnerOf(IntPtr securityDescriptor)
+    {
+        if (securityDescriptor == IntPtr.Zero) return null;
+        if (!GetSecurityDescriptorOwner(securityDescriptor, out IntPtr sid, out _) || sid == IntPtr.Zero) return null;
+        return new SecurityIdentifier(sid);
+    }
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool GetSecurityDescriptorOwner(IntPtr pSecurityDescriptor, out IntPtr pOwner, out bool lpbOwnerDefaulted);
 
     /// <summary>
     /// dmCopies out of a DEVMODEW without declaring the whole structure: it sits at byte 86

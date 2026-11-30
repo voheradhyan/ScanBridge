@@ -14,17 +14,39 @@ public sealed class JobDispatcher
     private readonly ConcurrentDictionary<SecurityIdentifier, SessionQueue> _queues = new();
     private readonly Func<SessionQueue> _newQueue;
 
-    public JobDispatcher(Func<SessionQueue> newQueue) => _newQueue = newQueue;
+    private readonly JobBuffer? _buffer;
+
+    /// <param name="buffer">Used to delete a job's file if it cannot even be queued.</param>
+    public JobDispatcher(Func<SessionQueue> newQueue, JobBuffer? buffer = null)
+    {
+        _newQueue = newQueue;
+        _buffer = buffer;
+    }
 
     public Task DispatchAsync(CapturedJob job) =>
         _queues.GetOrAdd(job.Owner, _ => _newQueue()).EnqueueAsync(job);
+
+    /// <summary>Dispatches and observes the outcome: nothing is left as an unobserved faulted task.</summary>
+    private async Task ObserveAsync(CapturedJob job)
+    {
+        try
+        {
+            await DispatchAsync(job).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            Log.Logger.Error(ex, "Job {JobId} could not be queued", job.SpoolerJobId);
+            _buffer?.Delete(job.SpoolerJobId);
+        }
+    }
 
     public async Task RunAsync(ISpoolSource source, CancellationToken ct)
     {
         await foreach (CapturedJob job in source.JobsAsync(ct).ConfigureAwait(false))
         {
             Log.Logger.Information("Captured job {JobId} ({Length} bytes)", job.SpoolerJobId, job.Length);
-            _ = DispatchAsync(job); // deliberately not awaited: the queue owns the job from here
+            _ = ObserveAsync(job); // deliberately not awaited: the queue owns the job from here
         }
     }
 }

@@ -8,6 +8,9 @@ namespace PrintBridge.Server;
 public interface IEventSink
 {
     void JobFailed(CapturedJob job, string reason);
+
+    /// <summary>A spool connection could not be turned into a job (ambiguous or unidentifiable). <paramref name="jobId"/> is null when no single job could be named.</summary>
+    void CaptureFailed(uint? jobId, string reason);
 }
 
 /// <summary>
@@ -17,9 +20,14 @@ public interface IEventSink
 [SupportedOSPlatform("windows")]
 public sealed class WindowsEventSink : IEventSink
 {
-    public void JobFailed(CapturedJob job, string reason)
+    public void JobFailed(CapturedJob job, string reason) =>
+        Write($"Print job {job.SpoolerJobId} ({job.Length} bytes) failed: {reason}");
+
+    public void CaptureFailed(uint? jobId, string reason) =>
+        Write(jobId is uint id ? $"Print job {id} could not be captured: {reason}" : $"A print job could not be captured: {reason}");
+
+    private static void Write(string message)
     {
-        string message = $"Print job {job.SpoolerJobId} ({job.Length} bytes) failed: {reason}";
         try
         {
             using var log = new EventLog("Application") { Source = ProductIdentity.PrintBridge.EventLogSource };

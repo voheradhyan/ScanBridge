@@ -154,6 +154,46 @@ public sealed class SessionQueueTests : IDisposable
     }
 
     [Fact]
+    public async Task Cancellation_deletes_the_buffer()
+    {
+        _sessions.List.Add((1, Sids.Alice, true, Now));
+        using var cts = new CancellationTokenSource();
+        _delivery.Handler = (_, _) => { cts.Cancel(); throw new OperationCanceledException(cts.Token); };
+        CapturedJob job = BufferedJob(11, Sids.Alice);
+        var queue = new SessionQueue(_sessions, _delivery, _spooler, _buffer, _events, (_, _) => Task.CompletedTask, cts.Token);
+
+        await queue.EnqueueAsync(job).WaitAsync(Timeout);
+
+        Assert.False(File.Exists(job.BufferPath));
+        Assert.Empty(_spooler.Completed);
+    }
+
+    [Fact]
+    public async Task A_queue_factory_that_throws_deletes_the_buffer_and_is_observed()
+    {
+        CapturedJob job = BufferedJob(12, Sids.Alice);
+        var dispatcher = new JobDispatcher(() => throw new InvalidOperationException("boom"), _buffer);
+        var source = new OneJobSource(job);
+
+        await dispatcher.RunAsync(source, CancellationToken.None).WaitAsync(Timeout);
+        for (int i = 0; i < 100 && File.Exists(job.BufferPath); i++) await Task.Delay(20);
+
+        Assert.False(File.Exists(job.BufferPath));
+    }
+
+    private sealed class OneJobSource : ISpoolSource
+    {
+        private readonly CapturedJob _job;
+        public OneJobSource(CapturedJob job) => _job = job;
+
+        public async IAsyncEnumerable<CapturedJob> JobsAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            await Task.Yield();
+            yield return _job;
+        }
+    }
+
+    [Fact]
     public async Task A_throwing_delivery_fails_that_job_and_the_queue_carries_on()
     {
         _sessions.List.Add((1, Sids.Alice, true, Now));

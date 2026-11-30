@@ -55,6 +55,8 @@ public sealed class SessionQueue
 
     private async Task RunAfterAsync(Task previous, CapturedJob job)
     {
+        // Yield first so processing never runs inside the enqueue lock or on the caller's loop.
+        await Task.Yield();
         await previous.ConfigureAwait(false); // never faults: ProcessAsync handles every exception
         await ProcessAsync(job).ConfigureAwait(false);
     }
@@ -85,7 +87,8 @@ public sealed class SessionQueue
         }
         catch (OperationCanceledException) when (_ct.IsCancellationRequested)
         {
-            // Shutting down. The buffer file is swept at the next start.
+            // Shutting down. Delete the file now rather than leave it for the next start's sweep.
+            _buffer.Delete(job.SpoolerJobId);
         }
         catch (Exception ex)
         {
