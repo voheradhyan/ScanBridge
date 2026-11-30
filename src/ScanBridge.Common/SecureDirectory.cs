@@ -42,6 +42,42 @@ public static class SecureDirectory
     }
 
     /// <summary>
+    /// SYSTEM and Administrators only; Users get nothing, not even read.
+    ///
+    /// For directories that hold user content rather than program files (the print job buffer).
+    /// <see cref="HardenForService"/> lets Users read and execute so they can run the service
+    /// binary, which for a folder of other people's documents would be a leak.
+    /// </summary>
+    public static void HardenForSystemOnly(string path)
+    {
+        var directory = new DirectoryInfo(path);
+        if (!directory.Exists) throw new DirectoryNotFoundException(path);
+
+        directory.SetAccessControl(SystemOnlyPolicy());
+    }
+
+    /// <summary>The rules of <see cref="HardenForSystemOnly"/>, without applying them.</summary>
+    public static DirectorySecurity SystemOnlyPolicy()
+    {
+        var administrators = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+
+        var security = new DirectorySecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+
+        const InheritanceFlags inherit = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+
+        foreach (SecurityIdentifier who in new[] { administrators, system })
+        {
+            security.AddAccessRule(new FileSystemAccessRule(
+                who, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
+        }
+
+        security.SetOwner(administrators);
+        return security;
+    }
+
+    /// <summary>
     /// The rules, without applying them.
     ///
     /// Separated so the policy can be asserted in a test. Applying it needs administrator rights

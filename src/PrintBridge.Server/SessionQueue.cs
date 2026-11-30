@@ -1,0 +1,126 @@
+using ScanBridge.Common;
+using ScanBridge.Protocol;
+
+namespace PrintBridge.Server;
+
+/// <summary>
+/// One user's delivery queue: jobs go out one at a time, in order. Different users have different
+/// queues (see <see cref="JobDispatcher"/>), so one user's stuck PC never holds up another user.
+/// </summary>
+public sealed class SessionQueue
+{
+    public const string NotConnectedText = "PrintBridge: your PC is not connected";
+
+    public static readonly TimeSpan NotConnectedTimeout = TimeSpan.FromSeconds(60);
+    public static readonly TimeSpan RecheckInterval = TimeSpan.FromSeconds(2);
+
+    private readonly ISessionDirectory _directory;
+    private readonly IJobDelivery _delivery;
+    private readonly ISpoolerJobControl _spooler;
+    private readonly JobBuffer _buffer;
+    private readonly IEventSink _events;
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    private readonly CancellationToken _ct;
+    private readonly object _gate = new();
+    private Task _tail = Task.CompletedTask;
+
+    /// <param name="delay">Waits between route checks. Injected so the 60 s rule is testable instantly.</param>
+    public SessionQueue(
+        ISessionDirectory directory,
+        IJobDelivery delivery,
+        ISpoolerJobControl spooler,
+        JobBuffer buffer,
+        IEventSink events,
+        Func<TimeSpan, CancellationToken, Task>? delay = null,
+        CancellationToken ct = default)
+    {
+        _directory = directory;
+        _delivery = delivery;
+        _spooler = spooler;
+        _buffer = buffer;
+        _events = events;
+        _delay = delay ?? Task.Delay;
+        _ct = ct;
+    }
+
+    /// <summary>Queues a job behind this user's earlier ones. The task completes when the job has been delivered or failed.</summary>
+    public Task EnqueueAsync(CapturedJob job)
+    {
+        lock (_gate)
+        {
+            _tail = RunAfterAsync(_tail, job);
+            return _tail;
+        }
+    }
+
+    private async Task RunAfterAsync(Task previous, CapturedJob job)
+    {
+        await previous.ConfigureAwait(false); // never faults: ProcessAsync handles every exception
+        await ProcessAsync(job).ConfigureAwait(false);
+    }
+
+    private async Task ProcessAsync(CapturedJob job)
+    {
+        try
+        {
+            uint? session = await WaitForRouteAsync(job).ConfigureAwait(false);
+            if (session is null)
+            {
+                Fail(job, NotConnectedText);
+                return;
+            }
+
+            PrintResultMessage result = await _delivery.DeliverAsync(job, session.Value, _ct).ConfigureAwait(false);
+
+            if (result.Status is PrintStatus.Received or PrintStatus.Printed)
+            {
+                Log.Logger.Information("Job {JobId} delivered to session {Session} ({Length} bytes)",
+                    job.SpoolerJobId, session.Value, job.Length);
+                Settle(job, () => _spooler.Complete(job.SpoolerJobId));
+            }
+            else
+            {
+                Fail(job, result.Message);
+            }
+        }
+        catch (OperationCanceledException) when (_ct.IsCancellationRequested)
+        {
+            // Shutting down. The buffer file is swept at the next start.
+        }
+        catch (Exception ex)
+        {
+            Log.Logger.Error(ex, "Delivery of job {JobId} failed", job.SpoolerJobId);
+            Fail(job, "PrintBridge: could not deliver the job to your PC");
+        }
+    }
+
+    private async Task<uint?> WaitForRouteAsync(CapturedJob job)
+    {
+        TimeSpan waited = TimeSpan.Zero;
+        while (true)
+        {
+            uint? session = JobRouter.Route(job, _directory);
+            if (session is not null) return session;
+            if (waited >= NotConnectedTimeout) return null;
+
+            await _delay(RecheckInterval, _ct).ConfigureAwait(false);
+            waited += RecheckInterval;
+        }
+    }
+
+    private void Fail(CapturedJob job, string reason)
+    {
+        Log.Logger.Warning("Job {JobId} failed: {Reason}", job.SpoolerJobId, reason);
+        try { _events.JobFailed(job, reason); }
+        catch (Exception ex) { Log.Logger.Warning(ex, "Event sink threw for job {JobId}", job.SpoolerJobId); }
+        Settle(job, () => _spooler.Fail(job.SpoolerJobId, reason));
+    }
+
+    /// <summary>Tells the spooler, then always deletes the buffer, even if the spooler call throws.</summary>
+    private void Settle(CapturedJob job, Action tellSpooler)
+    {
+        try { tellSpooler(); }
+        catch (Exception ex) { Log.Logger.Warning(ex, "Spooler call for job {JobId} failed", job.SpoolerJobId); }
+        finally { _buffer.Delete(job.SpoolerJobId); }
+    }
+}

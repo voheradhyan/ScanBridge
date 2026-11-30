@@ -1,0 +1,174 @@
+using PrintBridge.Server;
+using ScanBridge.Protocol;
+using Xunit;
+
+namespace ScanBridge.Tests.Unit.PrintBridgeServer;
+
+[Trait("Platform", "Windows")]
+public sealed class SessionQueueTests : IDisposable
+{
+    private static readonly DateTime Now = new(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "pb-queue-" + Guid.NewGuid().ToString("N"));
+    private readonly FakeDirectory _sessions = new();
+    private readonly FakeDelivery _delivery = new();
+    private readonly FakeSpooler _spooler = new();
+    private readonly FakeEvents _events = new();
+    private readonly JobBuffer _buffer;
+
+    public SessionQueueTests() => _buffer = new JobBuffer(_dir, harden: _ => { });
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
+    }
+
+    private SessionQueue NewQueue(Func<TimeSpan, CancellationToken, Task>? delay = null) =>
+        new(_sessions, _delivery, _spooler, _buffer, _events, delay ?? ((_, _) => Task.CompletedTask));
+
+    private CapturedJob BufferedJob(uint id, System.Security.Principal.SecurityIdentifier owner)
+    {
+        using (Stream s = _buffer.CreateFor(id)) s.WriteByte(1);
+        return Jobs.Make(id, owner, path: _buffer.PathFor(id));
+    }
+
+    [Fact]
+    public async Task Two_users_deliver_concurrently()
+    {
+        _sessions.List.Add((1, Sids.Alice, true, Now));
+        _sessions.List.Add((2, Sids.Bob, true, Now));
+
+        var aliceBlocked = new TaskCompletionSource<PrintResultMessage>(); // never completed
+        _delivery.Handler = (job, _) => job.Owner == Sids.Alice
+            ? aliceBlocked.Task
+            : Task.FromResult(new PrintResultMessage(job.SpoolerJobId, PrintStatus.Received, 0, ""));
+
+        var dispatcher = new JobDispatcher(() => NewQueue());
+        _ = dispatcher.DispatchAsync(BufferedJob(1, Sids.Alice));
+        Task bob = dispatcher.DispatchAsync(BufferedJob(2, Sids.Bob));
+
+        await bob.WaitAsync(Timeout);
+
+        Assert.Equal(new uint[] { 2 }, _spooler.Completed);
+    }
+
+    [Fact]
+    public async Task Same_user_jobs_deliver_in_order()
+    {
+        _sessions.List.Add((1, Sids.Alice, true, Now));
+
+        var gate = new TaskCompletionSource();
+        _delivery.Handler = async (job, _) =>
+        {
+            if (job.SpoolerJobId == 1) await gate.Task; // first job is slow
+            return new PrintResultMessage(job.SpoolerJobId, PrintStatus.Received, 0, "");
+        };
+
+        SessionQueue queue = NewQueue();
+        Task first = queue.EnqueueAsync(BufferedJob(1, Sids.Alice));
+        Task second = queue.EnqueueAsync(BufferedJob(2, Sids.Alice));
+
+        await Task.Delay(100);
+        Assert.False(second.IsCompleted);
+        Assert.Equal(new uint[] { 1 }, _delivery.Calls.Select(c => c.JobId).ToArray()); // 2 has not started
+
+        gate.SetResult();
+        await Task.WhenAll(first, second).WaitAsync(Timeout);
+
+        Assert.Equal(new uint[] { 1, 2 }, _delivery.Calls.Select(c => c.JobId).ToArray());
+        Assert.Equal(new uint[] { 1, 2 }, _spooler.Completed);
+    }
+
+    [Fact]
+    public async Task No_session_for_60s_fails_job_with_exact_text_and_deletes_buffer()
+    {
+        CapturedJob job = BufferedJob(5, Sids.Alice);
+        _sessions.List.Add((9, Sids.Bob, true, Now)); // someone else's session must not count
+
+        TimeSpan waited = TimeSpan.Zero;
+        SessionQueue queue = NewQueue((d, _) => { waited += d; return Task.CompletedTask; });
+
+        await queue.EnqueueAsync(job).WaitAsync(Timeout);
+
+        Assert.Equal(TimeSpan.FromSeconds(60), waited);
+        Assert.Equal("PrintBridge: your PC is not connected", Assert.Single(_spooler.Failed).Text);
+        Assert.Equal(5u, _spooler.Failed[0].Id);
+        Assert.Equal((5u, "PrintBridge: your PC is not connected"), Assert.Single(_events.Entries));
+        Assert.False(File.Exists(job.BufferPath));
+        Assert.Empty(_delivery.Calls);
+        Assert.Empty(_spooler.Completed);
+    }
+
+    [Fact]
+    public async Task Session_appearing_within_60s_delivers()
+    {
+        CapturedJob job = BufferedJob(6, Sids.Alice);
+
+        int delays = 0;
+        SessionQueue queue = NewQueue((_, _) =>
+        {
+            if (++delays == 5) _sessions.List.Add((3, Sids.Alice, true, Now)); // 10 s in
+            return Task.CompletedTask;
+        });
+
+        await queue.EnqueueAsync(job).WaitAsync(Timeout);
+
+        Assert.Equal((6u, 3u), Assert.Single(_delivery.Calls));
+        Assert.Equal(new uint[] { 6 }, _spooler.Completed);
+        Assert.Empty(_spooler.Failed);
+        Assert.Empty(_events.Entries);
+        Assert.False(File.Exists(job.BufferPath));
+    }
+
+    [Theory]
+    [InlineData(PrintStatus.Received)]
+    [InlineData(PrintStatus.Printed)]
+    public async Task Received_or_printed_completes_and_deletes_buffer(PrintStatus status)
+    {
+        _sessions.List.Add((1, Sids.Alice, true, Now));
+        _delivery.Handler = (j, _) => Task.FromResult(new PrintResultMessage(j.SpoolerJobId, status, 1, ""));
+        CapturedJob job = BufferedJob(7, Sids.Alice);
+
+        await NewQueue().EnqueueAsync(job).WaitAsync(Timeout);
+
+        Assert.Equal(new uint[] { 7 }, _spooler.Completed);
+        Assert.Empty(_spooler.Failed);
+        Assert.False(File.Exists(job.BufferPath));
+    }
+
+    [Fact]
+    public async Task Other_status_fails_with_the_pcs_message_logs_and_deletes_buffer()
+    {
+        _sessions.List.Add((1, Sids.Alice, true, Now));
+        _delivery.Handler = (j, _) =>
+            Task.FromResult(new PrintResultMessage(j.SpoolerJobId, PrintStatus.PrinterNotFound, 0, "No such printer"));
+        CapturedJob job = BufferedJob(8, Sids.Alice);
+
+        await NewQueue().EnqueueAsync(job).WaitAsync(Timeout);
+
+        Assert.Equal((8u, "No such printer"), Assert.Single(_spooler.Failed));
+        Assert.Equal((8u, "No such printer"), Assert.Single(_events.Entries));
+        Assert.Empty(_spooler.Completed);
+        Assert.False(File.Exists(job.BufferPath));
+    }
+
+    [Fact]
+    public async Task A_throwing_delivery_fails_that_job_and_the_queue_carries_on()
+    {
+        _sessions.List.Add((1, Sids.Alice, true, Now));
+        _delivery.Handler = (j, _) => j.SpoolerJobId == 1
+            ? throw new IOException("channel dropped")
+            : Task.FromResult(new PrintResultMessage(j.SpoolerJobId, PrintStatus.Received, 0, ""));
+
+        SessionQueue queue = NewQueue();
+        CapturedJob first = BufferedJob(1, Sids.Alice);
+        Task t1 = queue.EnqueueAsync(first);
+        Task t2 = queue.EnqueueAsync(BufferedJob(2, Sids.Alice));
+        await Task.WhenAll(t1, t2).WaitAsync(Timeout);
+
+        Assert.Equal(1u, Assert.Single(_spooler.Failed).Id);
+        Assert.Equal(new uint[] { 2 }, _spooler.Completed);
+        Assert.False(File.Exists(first.BufferPath));
+    }
+}
