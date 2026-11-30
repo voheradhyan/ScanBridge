@@ -24,8 +24,11 @@ public sealed class SessionQueueTests : IDisposable
         try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
     }
 
+    private readonly FakeNotifier _notifier = new();
+
     private SessionQueue NewQueue(Func<TimeSpan, CancellationToken, Task>? delay = null) =>
-        new(_sessions, _delivery, _spooler, _buffer, _events, delay ?? ((_, _) => Task.CompletedTask));
+        new(_sessions, _delivery, _spooler, _buffer, _events, delay ?? ((_, _) => Task.CompletedTask),
+            notifier: _notifier);
 
     private CapturedJob BufferedJob(uint id, System.Security.Principal.SecurityIdentifier owner)
     {
@@ -157,6 +160,47 @@ public sealed class SessionQueueTests : IDisposable
         Assert.Empty(_spooler.Completed);
     }
 
+    [Fact]
+    public async Task A_failed_job_notifies_the_owners_session_and_not_someone_elses()
+    {
+        _sessions.List.Add((1, Sids.Alice, true, Now));
+        _sessions.List.Add((2, Sids.Bob, true, Now.AddMinutes(1)));
+        _delivery.Handler = (j, _) =>
+            Task.FromResult(new PrintResultMessage(j.SpoolerJobId, PrintStatus.PrinterNotFound, 0, "No such printer"));
+
+        await NewQueue().EnqueueAsync(BufferedJob(30, Sids.Alice)).WaitAsync(Timeout);
+
+        var note = Assert.Single(_notifier.Notes);
+        Assert.Equal(1u, note.Session);
+        Assert.Equal("PrintBridge", note.Title);
+        Assert.Contains("doc", note.Message);
+        Assert.Contains("No such printer", note.Message);
+    }
+
+    [Fact]
+    public async Task A_not_connected_failure_notifies_the_owners_disconnected_session()
+    {
+        _sessions.List.Add((4, Sids.Alice, false, Now)); // disconnected: cannot receive the job, still holds a message
+
+        TimeSpan ignored = TimeSpan.Zero;
+        await NewQueue((d, _) => { ignored += d; return Task.CompletedTask; })
+            .EnqueueAsync(BufferedJob(31, Sids.Alice)).WaitAsync(Timeout);
+
+        var note = Assert.Single(_notifier.Notes);
+        Assert.Equal(4u, note.Session);
+        Assert.Contains("your PC is not connected", note.Message);
+    }
+
+    [Fact]
+    public async Task A_delivered_job_notifies_nobody()
+    {
+        _sessions.List.Add((1, Sids.Alice, true, Now));
+
+        await NewQueue().EnqueueAsync(BufferedJob(32, Sids.Alice)).WaitAsync(Timeout);
+
+        Assert.Empty(_notifier.Notes);
+    }
+
     [Theory]
     [InlineData(PrintStatus.Received)]
     [InlineData(PrintStatus.Printed)]
@@ -246,5 +290,11 @@ public sealed class SessionQueueTests : IDisposable
         Assert.Equal(1u, Assert.Single(_spooler.Failed).Id);
         Assert.Equal(new uint[] { 2 }, _spooler.Completed);
         Assert.False(File.Exists(first.BufferPath));
+    }
+
+    private sealed class FakeNotifier : IUserNotifier
+    {
+        public List<(uint Session, string Title, string Message)> Notes { get; } = new();
+        public void Notify(uint sessionId, string title, string message) { lock (Notes) Notes.Add((sessionId, title, message)); }
     }
 }

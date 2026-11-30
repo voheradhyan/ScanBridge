@@ -21,6 +21,7 @@ public sealed class SessionQueue
     private readonly IEventSink _events;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly CancellationToken _ct;
+    private readonly IUserNotifier? _notifier;
     private readonly object _gate = new();
     private Task _tail = Task.CompletedTask;
 
@@ -32,8 +33,10 @@ public sealed class SessionQueue
         JobBuffer buffer,
         IEventSink events,
         Func<TimeSpan, CancellationToken, Task>? delay = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IUserNotifier? notifier = null)
     {
+        _notifier = notifier;
         _directory = directory;
         _delivery = delivery;
         _spooler = spooler;
@@ -131,7 +134,23 @@ public sealed class SessionQueue
         PrintLog.Logger.Warning("Job {JobId} failed: {Reason}", job.SpoolerJobId, reason);
         try { _events.JobFailed(job, reason); }
         catch (Exception ex) { PrintLog.Logger.Warning(ex, "Event sink threw for job {JobId}", job.SpoolerJobId); }
+        NotifyOwner(job, reason);
         Settle(job, () => _spooler.Fail(job.SpoolerJobId, reason));
+    }
+
+    /// <summary>
+    /// Tells the person who printed. With the Local Port route the spooler has usually retired the job by
+    /// now, so its status text is not seen; this message in the owner's session is what they get.
+    /// </summary>
+    private void NotifyOwner(CapturedJob job, string reason)
+    {
+        if (_notifier is null) return;
+        try
+        {
+            if (JobRouter.NoticeSession(job, _directory) is uint session)
+                _notifier.Notify(session, FailureNotice.Title, FailureNotice.Message(job.DocumentName, reason));
+        }
+        catch (Exception ex) { PrintLog.Logger.Warning(ex, "Could not notify the owner of job {JobId}", job.SpoolerJobId); }
     }
 
     /// <summary>Tells the spooler, then always deletes the buffer, even if the spooler call throws.</summary>

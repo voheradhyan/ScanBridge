@@ -100,11 +100,16 @@ Remote Desktop hop is broken", and `TROUBLESHOOTING.md` walks the chain.
 
 ## What happens when something is wrong
 
-- **The PC is not connected** (the user is not connected, or the channel is down): the server
-  waits **60 seconds** in case the user is just reconnecting, then fails the job with the status
-  text `PrintBridge: your PC is not connected`, writes an event-log entry, and deletes the job.
-- **The PC's printer fails** (offline, out of paper, driver error): the PC reports the reason.
-  The server logs it and fails the job; the tray shows a notification.
+- **The PC is not connected** (the user is not connected, the user's print agent is still starting
+  after a reconnect, or the tray app is not running on the PC): the server keeps trying for **60
+  seconds** in total, in case the user is just reconnecting, then fails the job with the text
+  `PrintBridge: your PC is not connected`, writes an event-log entry, and deletes the job.
+- **The PC's printer fails** (offline, out of paper, driver error): the PC reports the reason. The
+  server logs it and fails the job, and the PC's tray shows a notification.
+- **Whenever the server fails a job**, the person who printed sees a message box titled
+  "PrintBridge" in their own session, naming the document and the reason. (The print spooler has
+  usually finished with the job by then, so its own status text is not a reliable place to look; the
+  event log keeps the record too.)
 - A job counts as done on the server once the PC has *received* it. Whether it then printed is
   shown in the tray and in the event log, not held in the server queue.
 

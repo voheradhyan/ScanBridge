@@ -75,11 +75,12 @@ public sealed class PrintService : ServiceBase
         var directory = new WtsSessionDirectory();
         var spooler = new SpoolerJobControl();
         var events = new WindowsEventSink();
+        var notifier = new WtsUserNotifier();
         _launcher = new SessionLauncher(agentPath);
         // The pipe server must be the agent this launcher started for the session (and run as the owner).
         var delivery = new AgentJobDelivery(directory, new PipeServerVerifier(_launcher.AgentPid));
         var dispatcher = new JobDispatcher(
-            () => new SessionQueue(directory, delivery, spooler, buffer, events, ct: _cts.Token), buffer);
+            () => new SessionQueue(directory, delivery, spooler, buffer, events, ct: _cts.Token, notifier: notifier), buffer);
         var capture = new SpoolCapture(buffer, events, spooler);
 
         PrintLog.Logger.Information("PrintBridge service started.");
