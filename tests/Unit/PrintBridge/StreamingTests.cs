@@ -619,6 +619,31 @@ public sealed class StreamingTests : IDisposable
         Assert.True(outcome.NotConnected);
     }
 
+    [Fact]
+    [Trait("Platform", "Windows")] // SecurityIdentifier is Windows-only
+    public async Task Delivery_returns_the_pcs_real_reason_even_when_the_agent_hangs_up_right_after()
+    {
+        var link = new DuplexLink();
+        var job = JobFile(new byte[200_000], Sids.Alice);
+        var delivery = new AgentJobDelivery(new OneSession(3, Sids.Alice), new FakeVerifier(), (n, ct) =>
+        {
+            _ = Task.Run(async () =>
+            {
+                var agent = new FrameChannel(link.B, ownsStream: false);
+                agent.Start();
+                await agent.ReadAsync(_stop.Token); // the Begin frame
+                await agent.SendAsync(new PrintResultMessage(42, PrintStatus.PrinterNotFound, 0, "No such printer"), 0, _stop.Token);
+                link.Drop();
+            });
+            return Task.FromResult<Stream>(link.A);
+        });
+
+        var result = (await delivery.DeliverAsync(job, 3, _stop.Token)).Result!;
+
+        Assert.Equal(PrintStatus.PrinterNotFound, result.Status);
+        Assert.Equal("No such printer", result.Message);
+    }
+
     private static DisconnectMessage DecodeDisconnect(Frame f)
     {
         var r = f.Reader();
