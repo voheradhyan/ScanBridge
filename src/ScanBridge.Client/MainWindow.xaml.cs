@@ -27,6 +27,12 @@ namespace ScanBridge.Client;
 [SupportedOSPlatform("windows")]
 public partial class MainWindow : Window
 {
+    /// <summary>
+    /// Set only by the screenshot tests, which show the window off screen and must not start
+    /// scanner host processes. Always false in the running app.
+    /// </summary>
+    internal static bool SkipInitialRefresh;
+
     private readonly AgentHost _host;
     private readonly ScanHostRunner _runner;
     private readonly ObservableCollection<RemoteLink> _links = new();
@@ -94,7 +100,10 @@ public partial class MainWindow : Window
         _tick.Tick += (_, _) => RebuildRows();
         _tick.Start();
 
-        Loaded += async (_, _) => await RefreshAsync().ConfigureAwait(true);
+        Loaded += async (_, _) =>
+        {
+            if (!SkipInitialRefresh) await RefreshAsync().ConfigureAwait(true);
+        };
     }
 
     /// <summary>

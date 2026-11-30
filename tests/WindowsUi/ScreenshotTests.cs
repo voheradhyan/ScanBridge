@@ -17,8 +17,9 @@ namespace RemoteBridge.Tests.WindowsUi;
 /// What does fail the test is a window that throws while it is built or rendered, which is a real
 /// XAML or code-behind bug (a missing resource key, a wrong x:Name, a bad template).
 ///
-/// Windows are never shown: they are built, measured, arranged and drawn into a bitmap at 96 dpi,
-/// so no desktop session is needed and the scanner enumeration that runs on Loaded never starts.
+/// Each window is shown far off screen (a never-shown window does not realise its templates and
+/// renders as an empty background), the dispatcher is pumped until idle, and the content is drawn
+/// into a bitmap at 96 dpi. The scanner enumeration that runs on Loaded is switched off.
 /// The theme is forced through <see cref="ThemeManager.ForcedDark"/>; the registry is not read.
 /// Output goes to SCREENSHOT_DIR, or "screenshots" beside the test binary.
 /// </summary>
@@ -48,6 +49,7 @@ public class ScreenshotTests
         // One Application for the whole run, on this thread. Pack URIs to the shared theme need it.
         _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
 
+        MainWindow.SkipInitialRefresh = true;
         try
         {
             foreach (bool dark in new[] { false, true })
@@ -55,46 +57,65 @@ public class ScreenshotTests
                 string theme = dark ? "dark" : "light";
                 ThemeManager.ForcedDark = dark;
 
-                Capture(failures, dir, $"main-scan-{theme}", () => MainWindowFor(printTab: false), 920, 700);
-                Capture(failures, dir, $"main-print-{theme}", () => MainWindowFor(printTab: true), 920, 700);
-                Capture(failures, dir, $"setup-suite-{theme}", SuiteSetup, 580, null);
-                Capture(failures, dir, $"scan-preview-{theme}", Preview, 620, 760);
+                Capture(failures, dir, $"main-scan-{theme}", () => MainWindowFor(printTab: false));
+                Capture(failures, dir, $"main-print-{theme}", () => MainWindowFor(printTab: true));
+                Capture(failures, dir, $"setup-suite-{theme}", SuiteSetup);
+                Capture(failures, dir, $"scan-preview-{theme}", Preview);
             }
         }
         finally
         {
             ThemeManager.ForcedDark = null;
+            MainWindow.SkipInitialRefresh = false;
         }
 
         return failures;
     }
 
-    /// <summary>Builds the window, lays it out at the given size and writes it as a PNG.</summary>
-    private static void Capture(List<string> failures, string dir, string name,
-        Func<Window> build, double width, double? height)
+    /// <summary>
+    /// Builds the window, shows it far off screen so its templates and bindings are really
+    /// realised, waits for the dispatcher to go idle, and writes its content as a PNG.
+    /// A solid-colour result means nothing was drawn and is reported as a failure.
+    /// </summary>
+    private static void Capture(List<string> failures, string dir, string name, Func<Window> build)
     {
         Window? window = null;
         try
         {
             window = build();
 
-            // A null height means "as tall as the content needs" (the setup window sizes itself).
-            window.Measure(new Size(width, height ?? double.PositiveInfinity));
-            double h = height ?? Math.Ceiling(window.DesiredSize.Height);
-            window.Arrange(new Rect(0, 0, width, h));
+            // Real but invisible: no taskbar button, no focus steal, parked off every monitor.
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.Left = -20000;
+            window.Top = -20000;
+            window.ShowInTaskbar = false;
+            window.ShowActivated = false;
+            window.Show();
             window.UpdateLayout();
+            Pump();
+
+            if (window.Content is not FrameworkElement root)
+                throw new InvalidOperationException("The window has no content element.");
+
+            int w = (int)Math.Ceiling(root.ActualWidth);
+            int h = (int)Math.Ceiling(root.ActualHeight);
+            if (w < 1 || h < 1)
+                throw new InvalidOperationException($"The window content has no size ({w} x {h}).");
 
             var visual = new DrawingVisual();
             using (DrawingContext dc = visual.RenderOpen())
             {
-                // The window's own background first, so a template that draws none still gives
-                // an opaque image, then the window on top.
-                dc.DrawRectangle(window.Background, null, new Rect(0, 0, width, h));
-                dc.DrawRectangle(new VisualBrush(window), null, new Rect(0, 0, width, h));
+                // The window's own background (the content element has none of its own), then the
+                // content on top of it.
+                dc.DrawRectangle(window.Background, null, new Rect(0, 0, w, h));
+                dc.DrawRectangle(new VisualBrush(root), null, new Rect(0, 0, w, h));
             }
 
-            var bitmap = new RenderTargetBitmap((int)width, (int)h, 96, 96, PixelFormats.Pbgra32);
+            var bitmap = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(visual);
+
+            if (IsSolidColour(bitmap))
+                throw new InvalidOperationException("The render is a single solid colour: nothing was drawn.");
 
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
@@ -109,6 +130,28 @@ public class ScreenshotTests
         {
             Release(window);
         }
+    }
+
+    /// <summary>Lets layout, template application and bindings finish before drawing.</summary>
+    private static void Pump()
+    {
+        var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+        dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+        dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+        dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+    }
+
+    private static bool IsSolidColour(BitmapSource bitmap)
+    {
+        int stride = bitmap.PixelWidth * 4;
+        var pixels = new byte[stride * bitmap.PixelHeight];
+        bitmap.CopyPixels(pixels, stride, 0);
+        for (int i = 4; i < pixels.Length; i += 4)
+        {
+            if (pixels[i] != pixels[0] || pixels[i + 1] != pixels[1] || pixels[i + 2] != pixels[2]
+                || pixels[i + 3] != pixels[3]) return false;
+        }
+        return true;
     }
 
     /// <summary>Closes a never-shown window so it stops listening for theme changes.</summary>
