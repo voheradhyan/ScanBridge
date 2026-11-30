@@ -20,4 +20,9 @@
   <SolidColorBrush x:Key="Rb.Danger" Color="#FF8A80"/>
   <SolidColorBrush x:Key="Rb.Focus" Color="#2EC4B6"/>
   <SolidColorBrush x:Key="Rb.FieldBorder" Color="#6A7FA3"/>
+  <SolidColorBrush x:Key="Rb.HeaderTile" Color="#112A4D"/>
+  <SolidColorBrush x:Key="Rb.HeaderTileDim" Color="#0E2140"/>
+  <SolidColorBrush x:Key="Rb.HeaderLine" Color="#5C82BD"/>
+  <SolidColorBrush x:Key="Rb.HeaderDim" Color="#8FA6CC"/>
+  <SolidColorBrush x:Key="Rb.HeaderAmber" Color="#E8A33D"/>
 </ResourceDictionary>

@@ -25,6 +25,8 @@
   <sys:String x:Key="Glyph.Cancel">&#xE711;</sys:String>
   <sys:String x:Key="Glyph.Delete">&#xE74D;</sys:String>
   <sys:String x:Key="Glyph.Refresh">&#xE72C;</sys:String>
+  <sys:String x:Key="Glyph.ChevronDown">&#xE70D;</sys:String>
+  <sys:String x:Key="Glyph.More">&#xE712;</sys:String>
 
   <Style x:Key="Rb.Icon" TargetType="TextBlock">
     <Setter Property="FontFamily" Value="{StaticResource Rb.IconFont}"/>

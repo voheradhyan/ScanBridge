@@ -5,9 +5,12 @@
 
     One idea: the bridge. The mark is a navy tile with a white span over a teal deck, and the
     interface borrows exactly that and nothing else. Navy carries the chrome and every primary
-    action. Teal is the deck: a single thin line under the header, the keyboard focus ring,
-    the selected-tab underline. It is never a fill and never text, so it stays rare enough to mean
-    "this is where you are".
+    action. Teal is the deck: a single thin line under the header and the selected-tab underline.
+    It is never a fill and never text, so it stays rare enough to mean "this is where you are".
+    The keyboard focus ring is deliberately NOT the accent: a navy ring would vanish on a navy
+    primary button. In the light theme it is a deep teal (#0E7C74, 4.6:1 or better on the page
+    and card surfaces); in the dark theme it is Span Teal itself (#2EC4B6), which reads well on
+    navy surfaces. Both clear the 3:1 non-text contrast minimum.
 
     Palette (anchors taken from assets/remotebridge.svg)
       Bridge Navy  #214A8C   chrome, primary buttons, links
@@ -15,9 +18,13 @@
       Ink          #14233B   text on light      (dark theme: #E8EEF8)
       Muted        #52637C   secondary text     (dark theme: #9AAAC2)
       Surfaces     #F4F7FB page, #FFFFFF card   (dark theme: #0E1624, #16223A)
+      Focus        #0E7C74 deep teal            (dark theme: #2EC4B6)
+      Field edge   #6B7C95 outlines of inputs   (3:1 or better against every surface)
     Light and dark are separate token files (Tokens.Light.xaml, Tokens.Dark.xaml) with identical
-    keys; ThemeManager.Apply(scope) swaps in the dark set when Windows apps are in dark mode.
-    Every style below uses DynamicResource for colour so the swap needs no re-creation.
+    keys; ThemeManager.Attach(window) swaps in the dark set when Windows apps are in dark mode,
+    follows later changes live, and in Windows high-contrast mode replaces every token with the
+    system colours. Every style below uses DynamicResource for colour so a swap needs no
+    re-creation.
 
     Type: Segoe UI Variable falls back to Segoe UI (the system face; no font is bundled).
       Title 22 semibold, subtitle 15 semibold, body 13, caption 12. Sentence case throughout;
@@ -29,7 +36,12 @@
       (Glyph.*, drawn with Rb.Icon). Glyphs accompany text, they do not replace it. No emoji.
     Motion: none beyond hover and focus colour changes.
 
-    Use: merge this one file, then call ThemeManager.Apply(scope.Resources).
+    Controls styled here: Button (+ Rb.AccentButton), TextBox, CheckBox, RadioButton, ComboBox
+    (+ its items), Rb.Switch (a ToggleButton or CheckBox drawn as a switch), TabControl and
+    TabItem, ListBox/ListView and their rows. Menus, scroll bars and tooltips stay system-drawn.
+
+    Use: merge this one file, then call ThemeManager.Attach(window) (or Apply(scope.Resources)
+    for a scope that has no window of its own, with no live updates).
   -->
   <ResourceDictionary.MergedDictionaries>
     <ResourceDictionary Source="pack://application:,,,/ScanBridge.Common.Ui;component/Tokens.Light.xaml"/>
@@ -226,11 +238,28 @@
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="Padding" Value="0"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="TabControl">
+          <Grid KeyboardNavigation.TabNavigation="Local">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Border Grid.Row="0" Background="{DynamicResource Rb.Surface}"
+                    BorderBrush="{DynamicResource Rb.Line}" BorderThickness="0,0,0,1" Padding="16,0">
+              <TabPanel IsItemsHost="True" Background="Transparent"/>
+            </Border>
+            <ContentPresenter Grid.Row="1" ContentSource="SelectedContent"/>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
   </Style>
   <Style TargetType="TabItem">
     <Setter Property="Foreground" Value="{DynamicResource Rb.Muted}"/>
     <Setter Property="FontSize" Value="14"/>
-    <Setter Property="Padding" Value="14,8"/>
+    <Setter Property="Padding" Value="14,10"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     <Setter Property="Template">
@@ -239,7 +268,8 @@
           <Border x:Name="Chrome" Padding="{TemplateBinding Padding}" Background="Transparent"
                   BorderThickness="0,0,0,3" BorderBrush="Transparent">
             <ContentPresenter ContentSource="Header" HorizontalAlignment="Center"
-                              VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
+                              VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"
+                              TextElement.FontWeight="{TemplateBinding FontWeight}"/>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -247,7 +277,12 @@
             </Trigger>
             <Trigger Property="IsSelected" Value="True">
               <Setter Property="Foreground" Value="{DynamicResource Rb.Ink}"/>
+              <Setter Property="FontWeight" Value="SemiBold"/>
               <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Rb.Teal}"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Rb.Hover}"/>
+              <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Rb.Focus}"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -275,9 +310,254 @@
             <Trigger Property="IsSelected" Value="True">
               <Setter TargetName="Row" Property="Background" Value="{DynamicResource Rb.SurfaceAlt}"/>
             </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Rb.Focus}"/>
+            </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
   </Style>
+
+  <!-- RadioButton: a ring with a dot. Content is optional (list rows use it bare). -->
+  <Style TargetType="RadioButton">
+    <Setter Property="Foreground" Value="{DynamicResource Rb.Ink}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <StackPanel Orientation="Horizontal" Background="Transparent">
+            <Grid Width="20" Height="20">
+              <Ellipse x:Name="Ring" StrokeThickness="1.5" Stroke="{DynamicResource Rb.FieldBorder}"
+                       Fill="{DynamicResource Rb.Surface}"/>
+              <Ellipse x:Name="Dot" Width="10" Height="10" Fill="{DynamicResource Rb.Accent}"
+                       Visibility="Collapsed"/>
+            </Grid>
+            <ContentPresenter x:Name="Label" Margin="10,0,0,0" VerticalAlignment="Center"
+                              RecognizesAccessKey="True"/>
+          </StackPanel>
+          <ControlTemplate.Triggers>
+            <Trigger Property="HasContent" Value="False">
+              <Setter TargetName="Label" Property="Visibility" Value="Collapsed"/>
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Dot" Property="Visibility" Value="Visible"/>
+              <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Rb.Accent}"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Rb.Focus}"/>
+              <Setter TargetName="Ring" Property="StrokeThickness" Value="2.5"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.55"/>
+              <Setter Property="Cursor" Value="Arrow"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Switch: a ToggleButton drawn as a track and thumb. Also fits a CheckBox, which is a
+       ToggleButton: Style="{StaticResource Rb.Switch}". Off keeps the field outline so the
+       control is visible without relying on colour; on fills with the accent. -->
+  <Style x:Key="Rb.Switch" TargetType="ToggleButton">
+    <Setter Property="Foreground" Value="{DynamicResource Rb.Ink}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ToggleButton">
+          <StackPanel Orientation="Horizontal" Background="Transparent">
+            <Border x:Name="Track" Width="40" Height="22" CornerRadius="11" BorderThickness="1.5"
+                    BorderBrush="{DynamicResource Rb.FieldBorder}" Background="{DynamicResource Rb.Surface}">
+              <Ellipse x:Name="Thumb" Width="12" Height="12" HorizontalAlignment="Left"
+                       Margin="4,0,0,0" Fill="{DynamicResource Rb.FieldBorder}"/>
+            </Border>
+            <ContentPresenter x:Name="Label" Margin="10,0,0,0" VerticalAlignment="Center"
+                              RecognizesAccessKey="True"/>
+          </StackPanel>
+          <ControlTemplate.Triggers>
+            <Trigger Property="HasContent" Value="False">
+              <Setter TargetName="Label" Property="Visibility" Value="Collapsed"/>
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Track" Property="Background" Value="{DynamicResource Rb.Accent}"/>
+              <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Rb.Accent}"/>
+              <Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource Rb.OnAccent}"/>
+              <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+              <Setter TargetName="Thumb" Property="Margin" Value="0,0,4,0"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Rb.Focus}"/>
+              <Setter TargetName="Track" Property="BorderThickness" Value="2.5"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.55"/>
+              <Setter Property="Cursor" Value="Arrow"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- ComboBox: a field with a chevron, and a card-like dropdown. Not editable; the selection
+       shows through DisplayMemberPath or an ItemTemplate as usual. -->
+  <Style TargetType="ComboBoxItem">
+    <Setter Property="Padding" Value="10,7"/>
+    <Setter Property="Foreground" Value="{DynamicResource Rb.Ink}"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ComboBoxItem">
+          <Border x:Name="Row" Margin="3,1" Padding="{TemplateBinding Padding}" Background="Transparent"
+                  BorderBrush="Transparent" BorderThickness="3,0,0,0"
+                  CornerRadius="{StaticResource Rb.Radius}" SnapsToDevicePixels="True">
+            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalAlignment="Center"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsHighlighted" Value="True">
+              <Setter TargetName="Row" Property="Background" Value="{DynamicResource Rb.Hover}"/>
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Rb.Accent}"/>
+              <Setter TargetName="Row" Property="Background" Value="{DynamicResource Rb.SurfaceAlt}"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Row" Property="Opacity" Value="0.55"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="ComboBox">
+    <Setter Property="Padding" Value="10,6"/>
+    <Setter Property="MinHeight" Value="32"/>
+    <Setter Property="Foreground" Value="{DynamicResource Rb.Ink}"/>
+    <Setter Property="Background" Value="{DynamicResource Rb.Surface}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Rb.FieldBorder}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+    <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ComboBox">
+          <Grid>
+            <Border x:Name="Chrome" CornerRadius="{StaticResource Rb.Radius}"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"/>
+            <ToggleButton x:Name="Toggle" Focusable="False" ClickMode="Press"
+                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+              <ToggleButton.Template>
+                <ControlTemplate TargetType="ToggleButton">
+                  <Border Background="Transparent">
+                    <TextBlock Text="{StaticResource Glyph.ChevronDown}" FontSize="11"
+                               FontFamily="{StaticResource Rb.IconFont}"
+                               Foreground="{DynamicResource Rb.Muted}"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                  </Border>
+                </ControlTemplate>
+              </ToggleButton.Template>
+            </ToggleButton>
+            <ContentPresenter x:Name="ContentSite" IsHitTestVisible="False"
+                              Content="{TemplateBinding SelectionBoxItem}"
+                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                              ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                              ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
+                              Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
+                              HorizontalAlignment="Left"/>
+            <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" Focusable="False"
+                   IsOpen="{TemplateBinding IsDropDownOpen}" PopupAnimation="Fade">
+              <Grid MinWidth="{Binding ActualWidth, ElementName=Chrome}"
+                    MaxHeight="{TemplateBinding MaxDropDownHeight}" SnapsToDevicePixels="True">
+                <Border Margin="0,2,0,0" Background="{DynamicResource Rb.Surface}"
+                        BorderBrush="{DynamicResource Rb.FieldBorder}" BorderThickness="1"
+                        CornerRadius="{StaticResource Rb.Radius}"/>
+                <ScrollViewer Margin="0,6,0,4" SnapsToDevicePixels="True">
+                  <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                </ScrollViewer>
+              </Grid>
+            </Popup>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Rb.Hover}"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+              <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Rb.Focus}"/>
+              <Setter TargetName="Chrome" Property="BorderThickness" Value="2"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Chrome" Property="Opacity" Value="0.55"/>
+              <Setter TargetName="ContentSite" Property="Opacity" Value="0.55"/>
+              <Setter Property="Cursor" Value="Arrow"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- ListBox and ListView: a bare list. Rows (below) carry the hover, selection and divider.
+       Rows are content-presenter rows, so item templates work; a GridView would need its own
+       row template. -->
+  <Style TargetType="ListBox">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Foreground" Value="{DynamicResource Rb.Ink}"/>
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ListBox">
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}">
+            <ScrollViewer Focusable="False" Padding="{TemplateBinding Padding}">
+              <ItemsPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+            </ScrollViewer>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style TargetType="ListView" BasedOn="{StaticResource {x:Type ListBox}}"/>
+
+  <Style TargetType="ListBoxItem" BasedOn="{StaticResource Rb.ListRow}"/>
+  <Style TargetType="ListViewItem" x:Key="Rb.ListViewRow">
+    <Setter Property="Padding" Value="12,10"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="Foreground" Value="{DynamicResource Rb.Ink}"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ListViewItem">
+          <Border x:Name="Row" Padding="{TemplateBinding Padding}" Background="Transparent"
+                  BorderBrush="{DynamicResource Rb.Line}" BorderThickness="0,0,0,1">
+            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Row" Property="Background" Value="{DynamicResource Rb.Hover}"/>
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Row" Property="Background" Value="{DynamicResource Rb.SurfaceAlt}"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Rb.Focus}"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style TargetType="ListViewItem" BasedOn="{StaticResource Rb.ListViewRow}"/>
 </ResourceDictionary>

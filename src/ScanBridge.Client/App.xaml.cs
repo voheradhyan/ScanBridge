@@ -479,11 +479,16 @@ public partial class App : System.Windows.Application
     /// The tray icon for each print state: the application icon with a small status dot in the
     /// corner (none when not connected). Drawn rather than shipped, so there is nothing to go
     /// missing from an install and the dot colours match the theme's status colours.
+    ///
+    /// The base icon is assets/remotebridge.ico (embedded as ScanBridge.Icon.ico). Sized for a
+    /// 16 px notification area: the dot is at least 9 px with a 1 px white ring, which keeps it
+    /// readable against the navy tile, and the three states differ in hue (green, amber, red)
+    /// rather than only in shade.
     /// </summary>
     private static Icon[] BuildStateIcons(Icon baseIcon)
     {
         var icons = new Icon[4];
-        Color?[] dots = { null, Color.FromArgb(0x0B, 0x6B, 0x5D), Color.FromArgb(0x21, 0x4A, 0x8C), Color.FromArgb(0xB4, 0x23, 0x18) };
+        Color?[] dots = { null, Color.FromArgb(0x0B, 0x6B, 0x5D), Color.FromArgb(0xE8, 0xA3, 0x3D), Color.FromArgb(0xB4, 0x23, 0x18) };
 
         for (int i = 0; i < icons.Length; i++)
         {
@@ -494,7 +499,7 @@ public partial class App : System.Windows.Application
                 using Bitmap bitmap = baseIcon.ToBitmap();
                 using (Graphics g = Graphics.FromImage(bitmap))
                 {
-                    int d = Math.Max(6, bitmap.Width / 2);
+                    int d = Math.Max(9, (int)Math.Round(bitmap.Width * 0.6));
                     var area = new Rectangle(bitmap.Width - d, bitmap.Height - d, d, d);
                     g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                     using var ring = new SolidBrush(Color.White);

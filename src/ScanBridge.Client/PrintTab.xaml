@@ -5,8 +5,10 @@
              FontFamily="{DynamicResource Rb.Font}" FontSize="13"
              Foreground="{DynamicResource Rb.Ink}">
 
-  <!-- The shared RemoteBridge theme is merged here, not into MainWindow, so the Scan tab keeps
-       the look it has until the window as a whole is restyled. -->
+  <!-- The shared RemoteBridge theme is merged here as well as in MainWindow: StaticResource
+       lookups in a user control are resolved while it is built, before it has a parent window.
+       MainWindow lists this control's Resources with ThemeManager.Attach so both follow a live
+       theme change. -->
   <UserControl.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
@@ -32,9 +34,10 @@
           <TextBlock Text="Printer" Style="{StaticResource Rb.Subtitle}" Margin="0,0,0,4"/>
           <TextBlock Style="{StaticResource Rb.Caption}" Margin="0,0,0,10"
                      Text="Print jobs from your remote session come out on this PC's printer."/>
-          <ComboBox x:Name="PrinterBox" SelectionChanged="OnPrinterChanged" MinHeight="32"
+          <ComboBox x:Name="PrinterBox" SelectionChanged="OnPrinterChanged"
                     DisplayMemberPath="Label"/>
-          <CheckBox x:Name="FollowDefault" Margin="0,10,0,0" Click="OnFollowDefaultClicked"
+          <CheckBox x:Name="FollowDefault" Margin="0,12,0,0" Click="OnFollowDefaultClicked"
+                    Style="{StaticResource Rb.Switch}"
                     Content="Always use the Windows default printer"/>
           <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
             <TextBlock x:Name="PrinterGlyph" Style="{StaticResource Rb.Icon}" FontSize="14" Margin="0,0,6,0"/>
@@ -68,23 +71,23 @@
                      Margin="0,0,0,8" TextChanged="OnCopiesChanged"/>
 
             <TextBlock x:Name="DuplexLabel" Grid.Row="1" Text="Sides" VerticalAlignment="Center" Margin="0,0,0,8"/>
-            <ComboBox x:Name="DuplexBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,8" MinHeight="30"
+            <ComboBox x:Name="DuplexBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,8"
                       DisplayMemberPath="Label" SelectionChanged="OnSettingChanged"/>
 
             <TextBlock x:Name="ColorLabel" Grid.Row="2" Text="Colour" VerticalAlignment="Center" Margin="0,0,0,8"/>
-            <ComboBox x:Name="ColorBox" Grid.Row="2" Grid.Column="1" Margin="0,0,0,8" MinHeight="30"
+            <ComboBox x:Name="ColorBox" Grid.Row="2" Grid.Column="1" Margin="0,0,0,8"
                       DisplayMemberPath="Label" SelectionChanged="OnSettingChanged"/>
 
             <TextBlock x:Name="PaperLabel" Grid.Row="3" Text="Paper size" VerticalAlignment="Center" Margin="0,0,0,8"/>
-            <ComboBox x:Name="PaperBox" Grid.Row="3" Grid.Column="1" Margin="0,0,0,8" MinHeight="30"
+            <ComboBox x:Name="PaperBox" Grid.Row="3" Grid.Column="1" Margin="0,0,0,8"
                       DisplayMemberPath="Label" SelectionChanged="OnSettingChanged"/>
 
             <TextBlock x:Name="BinLabel" Grid.Row="4" Text="Paper tray" VerticalAlignment="Center" Margin="0,0,0,8"/>
-            <ComboBox x:Name="BinBox" Grid.Row="4" Grid.Column="1" Margin="0,0,0,8" MinHeight="30"
+            <ComboBox x:Name="BinBox" Grid.Row="4" Grid.Column="1" Margin="0,0,0,8"
                       DisplayMemberPath="Label" SelectionChanged="OnSettingChanged"/>
 
             <TextBlock Grid.Row="5" Text="Orientation" VerticalAlignment="Center"/>
-            <ComboBox x:Name="OrientationBox" Grid.Row="5" Grid.Column="1" MinHeight="30"
+            <ComboBox x:Name="OrientationBox" Grid.Row="5" Grid.Column="1"
                       DisplayMemberPath="Label" SelectionChanged="OnSettingChanged"/>
           </Grid>
         </StackPanel>
@@ -105,7 +108,9 @@
       </StackPanel>
 
       <!-- Recent jobs: the last 20, in memory only -->
-      <TextBlock Text="Recent jobs" Style="{StaticResource Rb.Subtitle}" Margin="0,0,0,8"/>
+      <TextBlock Text="Recent jobs" Style="{StaticResource Rb.Subtitle}" Margin="2,0,0,4"/>
+      <TextBlock Style="{StaticResource Rb.Caption}" Margin="2,0,0,8"
+                 Text="The last 20 print jobs from your remote session. This list is not kept after you quit."/>
       <Border Style="{StaticResource Rb.Card}" Padding="0">
         <Grid>
           <ListBox x:Name="JobsList" Background="Transparent" BorderThickness="0"
