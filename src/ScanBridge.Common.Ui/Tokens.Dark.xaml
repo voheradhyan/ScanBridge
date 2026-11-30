@@ -1,0 +1,22 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Dark tokens: the same keys as Tokens.Light.xaml. Navy surfaces, the teal kept as is. -->
+  <SolidColorBrush x:Key="Rb.Bg" Color="#0E1624"/>
+  <SolidColorBrush x:Key="Rb.Surface" Color="#16223A"/>
+  <SolidColorBrush x:Key="Rb.SurfaceAlt" Color="#1B2A45"/>
+  <SolidColorBrush x:Key="Rb.Ink" Color="#E8EEF8"/>
+  <SolidColorBrush x:Key="Rb.Muted" Color="#9AAAC2"/>
+  <SolidColorBrush x:Key="Rb.Line" Color="#2B3C5A"/>
+  <SolidColorBrush x:Key="Rb.Hover" Color="#243656"/>
+  <SolidColorBrush x:Key="Rb.Accent" Color="#3B70BD"/>
+  <SolidColorBrush x:Key="Rb.AccentHover" Color="#4A80CE"/>
+  <SolidColorBrush x:Key="Rb.OnAccent" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="Rb.Teal" Color="#2EC4B6"/>
+  <SolidColorBrush x:Key="Rb.Header" Color="#16315C"/>
+  <SolidColorBrush x:Key="Rb.HeaderInk" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="Rb.HeaderMuted" Color="#A9BEE0"/>
+  <SolidColorBrush x:Key="Rb.Ok" Color="#4FD1BF"/>
+  <SolidColorBrush x:Key="Rb.Warn" Color="#E6B34A"/>
+  <SolidColorBrush x:Key="Rb.Danger" Color="#FF8A80"/>
+  <SolidColorBrush x:Key="Rb.Focus" Color="#2EC4B6"/>
+</ResourceDictionary>
