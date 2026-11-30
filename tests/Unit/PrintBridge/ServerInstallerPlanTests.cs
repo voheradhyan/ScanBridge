@@ -30,7 +30,7 @@ public sealed class ServerInstallerPlanTests
                 Assert.Equal("PrintBridge", printer.PrinterName);
                 Assert.Equal("Microsoft XPS Document Writer v4", printer.DriverName);
                 Assert.Equal(@"\\.\pipe\PrintBridge.Spool", printer.PortName);
-                Assert.True(printer.Shared);
+                Assert.False(printer.Shared); // ruling R15: sessions see local printers without sharing
             },
             s =>
             {

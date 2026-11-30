@@ -28,6 +28,9 @@ namespace PrintBridge.Server;
 /// distinct SID must match, otherwise fail closed. Check what form pUserName takes for local,
 /// domain and Entra-joined users.
 ///
+/// OWNER'S SPIKE MUST ALSO VERIFY: pMachineName for a job printed locally in an RDP session (ruling R15
+/// rejects anything but empty or \\<this machine>, so a different local form would fail every job).
+///
 /// JOB_INFO_2 has no session id, so <see cref="CapturedJob.SessionId"/> is always null and the
 /// router chooses the owner's most recently active session.
 ///
@@ -182,7 +185,7 @@ public sealed class SpoolCapture : ISpoolSource
         try { _events.CaptureFailed(id.JobId, reason); }
         catch (Exception ex) { PrintLog.Logger.Warning(ex, "Event sink threw"); }
 
-        if (id.JobId is uint jobId) SafeFail(jobId, "PrintBridge: the server could not tell whose job this is");
+        if (id.JobId is uint jobId) SafeFail(jobId, id.FailText);
     }
 
     private void SafeFail(uint jobId, string text)
@@ -195,7 +198,9 @@ public sealed class SpoolCapture : ISpoolSource
         await pipe.CopyToAsync(Stream.Null, 81920, ct).ConfigureAwait(false);
 
     /// <summary>The result of <see cref="IdentifyPrintingJob"/>: a job with a known owner, or why not.</summary>
-    private sealed record Identification(Winspool.JobSnapshot? Job, SecurityIdentifier? Owner, uint? JobId, string Reason);
+    private sealed record Identification(
+        Winspool.JobSnapshot? Job, SecurityIdentifier? Owner, uint? JobId, string Reason,
+        string FailText = "PrintBridge: the server could not tell whose job this is");
 
     /// <summary>
     /// THE PART THE SPIKE MUST VERIFY. Picks the job this connection belongs to, or refuses.
@@ -236,6 +241,13 @@ public sealed class SpoolCapture : ISpoolSource
             }
 
             Winspool.JobSnapshot job = all.First(j => j.JobId == jobId);
+
+            // Only jobs submitted on this server. A network submission names its user by a bare account
+            // name too, which could match a different person logged on here (ruling R15). Fail closed.
+            if (!JobOrigin.IsLocal(job.MachineName, Environment.MachineName))
+                return new Identification(null, null, jobId,
+                    $"job {jobId} was not submitted on this server (machine name {job.MachineName})",
+                    "PrintBridge: only jobs printed on this server are accepted");
 
             SecurityIdentifier? owner;
             try { owner = OwnerResolver.Resolve(job.UserName, WtsSessions.LoggedOn()); }

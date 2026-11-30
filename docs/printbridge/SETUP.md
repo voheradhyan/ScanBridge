@@ -44,8 +44,10 @@ The installer:
 
 - turns on the Windows **XPS Services** feature if it is missing, and stops with a clear message
   if it cannot;
-- creates a Local Port named `\\.\pipe\PrintBridge.Spool` and one shared printer called
-  **PrintBridge** on the in-box "Microsoft XPS Document Writer v4" driver;
+- creates a Local Port named `\\.\pipe\PrintBridge.Spool` and one printer called **PrintBridge**
+  on the in-box "Microsoft XPS Document Writer v4" driver. The printer is deliberately **not
+  shared**: Remote Desktop sessions see local printers without sharing, and a share would open a
+  network path to it (the service also refuses any job not submitted on this server);
 - registers the `PrintBridge` event-log source (the session agent, which runs as the user, writes
   failed-job entries to it);
 - the job buffer folder `%ProgramData%\PrintBridge\spool`, readable only by SYSTEM and

@@ -341,7 +341,7 @@ Run: `dotnet test tests\Unit\ScanBridge.Tests.Unit.csproj --filter ProductIdenti
 - `ServerInstaller.Plan(InstallOptions o) -> IReadOnlyList<InstallStep>` is pure and testable. `Apply(...)` executes the steps. The steps, in order:
   1. Enable XPS Services if missing. This fails with a clear message if the feature can't be enabled.
   2. Create the port (the Task 7 route).
-  3. Create the shared printer `PrintBridge` on "Microsoft XPS Document Writer v4".
+  3. Create the printer `PrintBridge` (not shared, ruling R15) on "Microsoft XPS Document Writer v4".
   4. Install and start the service.
   5. Register the event-log source `PrintBridge`.
   6. Write `HKLM\SOFTWARE\PrintBridge\SetDefaultPrinter` (DWORD, default 1).

@@ -116,6 +116,7 @@ public static class ServerInstallPlan
 {
     public const string ServiceName = "PrintBridge";
     public const string PrinterName = "PrintBridge";
+    /// <summary>Only used if a printer is ever created shared. It is not: RDS sessions see local printers without sharing, and a share opens a network path (ruling R15).</summary>
     public const string ShareName = "PrintBridge";
     public const string DriverName = "Microsoft XPS Document Writer v4";
     public const string ProgramFileName = "PrintBridge-Server.exe";
@@ -162,7 +163,7 @@ public static class ServerInstallPlan
 
         if (!o.XpsFeatureEnabled) steps.Add(new EnableXpsFeature(XpsFeatureName));
         steps.Add(new AddSpoolPort(PortName));
-        steps.Add(new AddPrinter(PrinterName, DriverName, PortName, Shared: true));
+        steps.Add(new AddPrinter(PrinterName, DriverName, PortName, Shared: false));
         steps.Add(new InstallService(ServiceName, ExecutablePath(o.InstallDirectory), o.InstallDirectory));
         steps.Add(new RegisterEventSource(EventSource));
         steps.Add(new EnsureDword(SettingsKey, SetDefaultPrinterValue, o.SetDefaultPrinter ? 1 : 0));

@@ -82,7 +82,7 @@ public static class Program
             Print jobs from the printer 'PrintBridge' on this server, delivered to the printer on the
             user's own PC through their Remote Desktop session.
 
-              --install [--to <folder>]   enable XPS Services if needed, create the port and the shared
+              --install [--to <folder>]   enable XPS Services if needed, create the port and the
                                           printer, install and start the service
                                           (default folder: {ServerInstaller.DefaultInstallDirectory})
               --uninstall                 remove the printer, port, service and job buffer

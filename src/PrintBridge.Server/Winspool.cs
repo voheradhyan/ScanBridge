@@ -72,7 +72,7 @@ internal static class Winspool
     }
 
     /// <summary>What the pipeline needs from a JOB_INFO_2, with the strings already copied out.</summary>
-    public sealed record JobSnapshot(uint JobId, string UserName, string Document, uint Status, int Copies);
+    public sealed record JobSnapshot(uint JobId, string UserName, string Document, uint Status, int Copies, string MachineName);
 
     [DllImport("winspool.drv", EntryPoint = "OpenPrinterW", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern bool OpenPrinter(string pPrinterName, out IntPtr phPrinter, ref PRINTER_DEFAULTS pDefault);
@@ -156,7 +156,8 @@ internal static class Winspool
                 Marshal.PtrToStringUni(info.pUserName) ?? "",
                 Marshal.PtrToStringUni(info.pDocument) ?? "",
                 info.Status,
-                ReadCopies(info.pDevMode)));
+                ReadCopies(info.pDevMode),
+                Marshal.PtrToStringUni(info.pMachineName) ?? ""));
         }
 
         return jobs;

@@ -117,7 +117,7 @@ result. The direction is the reverse of scanning, but it uses the same machinery
 
 ### 6.2 Capturing the job on the server
 
-- The server installer creates one shared printer, **PrintBridge**, on the in-box XPS driver.
+- The server installer creates one printer, **PrintBridge** (not shared: RDS sessions see local printers without sharing, and a share opens a network path; ruling R15), on the in-box XPS driver.
   The installer enables the XPS Services Windows feature if it is missing, and fails with a
   clear message if it cannot.
 - The printer's port belongs to PrintBridge. There are two ways to implement it, and the
