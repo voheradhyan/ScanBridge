@@ -1,4 +1,4 @@
-# PrintBridge Implementation Plan
+# PrintBridge + RemoteBridge Suite Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -8,7 +8,7 @@
 
 **Tech Stack:** .NET 8 (`net8.0-windows`), WPF, `System.Printing` / `ReachFramework`, xUnit 2.9, C++ (`/W4`) for the DVC plugin (and the port monitor only if the Task 7 spike says so), PowerShell build script, GitHub Actions on `windows-latest`.
 
-**Spec:** `docs/superpowers/specs/2026-11-30-printbridge-design.md`
+**Spec:** `docs/superpowers/specs/2026-11-30-printbridge-design.md` (read §9 "Revision: RemoteBridge Suite" — it overrides §2.5/§5.2 packaging)
 
 ## Global Constraints
 
@@ -27,7 +27,11 @@
 - Recent jobs: the last **20**, kept in memory only.
 - Protocol/session code on the PC (`PrintBridge.Core`) must not reference WPF or `System.Printing`.
 - No document content is ever logged. Sizes, page counts and job ids are logged.
-- Unit tests run in CI on Windows: `dotnet test tests\Unit\ScanBridge.Tests.Unit.csproj -c Release`. This container has no .NET SDK. Run tests on Windows/CI.
+- **Local build/test (Linux container, .NET 8 SDK installed):** `dotnet build RemoteBridge.sln -c Release -p:EnableWindowsTargeting=true` (before Task 14 the solution is `ScanBridge.sln`), and `dotnet test tests/Unit/ScanBridge.Tests.Unit.csproj -c Release -p:EnableWindowsTargeting=true --filter "FullyQualifiedName~<YourTests>"`. 22 pre-existing tests need Win32 and fail on Linux; that is the known baseline. New tests that need Windows (WPF, `System.Printing`, named pipes, registry) must carry `[Trait("Platform","Windows")]` and are verified in CI only.
+- **CI on Windows:** the controller dispatches `.github/workflows/build.yml` on the branch; implementers do not.
+- **Identity is passed, never process-global** (spec §9): one PC process hosts both products. Existing ScanBridge code keeps its statics, unchanged in value. PrintBridge code receives `ProductIdentity.PrintBridge` explicitly.
+- **No third-party product or company names** in code, comments, docs or UI (spec §9). Only Microsoft/Windows technology names and test host apps (NAPS2, Acrobat).
+- **No emoji in any UI.** Icons are glyphs from `Segoe Fluent Icons`, falling back to `Segoe MDL2 Assets`.
 
 ## Review Focus
 
@@ -76,8 +80,9 @@ docs/printbridge/*.md, installer/PB-*.bat       NEW  docs + support scripts
 **Interfaces:**
 - Produces:
   - `ScanBridge.Protocol.ProtocolNames` (record): `Product`, `DvcChannelName`, `AgentPipeName`, `string SessionPipeName(string sid, uint sessionId)`, `InitiatorLabel`, `ResponderLabel`, `LanInitiatorLabel`, `LanResponderLabel`. Static instances `ProtocolNames.ScanBridge`, `ProtocolNames.PrintBridge`. A settable `ProtocolNames.Current` defaults to `ScanBridge`.
-  - `ScanBridge.Common.ProductIdentity` (record): `ProtocolNames Protocol`, `FolderName`, `RegistryKeyPath` (`Software\<Product>`), `AddInName`, `EventLogSource`, `PayloadPrefix`, `DpapiDescription`. Static `ScanBridge`, `PrintBridge`. `static void Use(ProductIdentity id)` sets `Current` and `ProtocolNames.Current` once. A second call with a different identity throws `InvalidOperationException`.
-  - The existing `Wire.DvcChannelName` etc. become `static string` properties that forward to `ProtocolNames.Current`. Call sites do not change.
+  - `ScanBridge.Common.ProductIdentity` (record): `ProtocolNames Protocol`, `FolderName`, `RegistryKeyPath` (`Software\<Product>`), `AddInName`, `EventLogSource`, `PayloadPrefix`, `DpapiDescription`. Static instances `ScanBridge`, `PrintBridge`. **No process-wide setter.**
+  - Instance-based helpers for code that must name its product: `ProductPaths(ProductIdentity)` (`UserDataDirectory`, `LogDirectory`, `ConfigFile`, `Root`, `MachineLogDirectory`, `InstallDirectory`), `ProductSecrets(ProductIdentity)` (`GetOrCreateLocalSecret()`, `GetOrCreateSessionSecret(uint)`, `ClearSession(uint)`), `AddInRegistration(ProductIdentity)` (`Register(string dll)`, `Unregister()`, `IsRegistered()`), and a `ChannelAuth` overload that takes `ProtocolNames` for its labels.
+  - The existing statics (`Wire.DvcChannelName`, `AppPaths.*`, `SecretStore.*`, `PluginRegistration.*`, `ChannelAuth.InitiatorLabel`…) keep their names, signatures and values and now delegate to the `ProductIdentity.ScanBridge` instance. Existing call sites do not change.
 - PrintBridge values: `Product = "PrintBridge"`; pipes `PrintBridge.Agent` and `PrintBridge.Session.{sid}.{sessionId}`; labels `PrintBridge/v1/initiator`, `PrintBridge/v1/responder`, `PrintBridge/v1/lan/initiator`, `PrintBridge/v1/lan/responder`; folder `PrintBridge`; registry `Software\PrintBridge`; payload prefix `PrintBridge.Payload.`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -100,14 +105,15 @@ docs/printbridge/*.md, installer/PB-*.bat       NEW  docs + support scripts
     Assert.Equal("ScanBridge.Payload.", id.PayloadPrefix);
     Assert.Equal("ScanBridge", id.DpapiDescription);
 }
-[Fact] public void Defaults_to_ScanBridge() => Assert.Same(ProtocolNames.ScanBridge, ProtocolNames.Current);
+[Fact] public void Statics_delegate_to_ScanBridge() { Assert.Equal(ProtocolNames.ScanBridge.DvcChannelName, Wire.DvcChannelName); Assert.Equal(new ProductPaths(ProductIdentity.ScanBridge).ConfigFile, AppPaths.ConfigFile); }
+[Fact] public void PrintBridge_paths_live_under_PrintBridge_folder()  // new ProductPaths(ProductIdentity.PrintBridge).ConfigFile ends with @"PrintBridge\config.json"
 [Fact] public void PrintBridge_shares_no_name_with_ScanBridge()   // every string property pairwise different
 [Fact] public void LanKeys_unchanged_for_ScanBridge()             // SecureLink.DeriveKeys with fixed inputs equals the bytes computed before the refactor (capture them in Step 2 from the old code)
 ```
 
 - [ ] **Step 2: Run them and confirm they fail.** First record the `SecureLink.DeriveKeys` output for fixed inputs (`secret = 32×0x01`, nonces `32×0x02` / `32×0x03`) from the *current* code as a hex constant in the test.
 Run: `dotnet test tests\Unit\ScanBridge.Tests.Unit.csproj --filter ProductIdentityTests`. Expected: compile failure (types missing).
-- [ ] **Step 3: Implement** `ProtocolNames`, `ProductIdentity` and the forwarding properties. Replace each literal listed in Files with the identity lookup. In `Directory.Build.props`, change `<Product>ScanBridge</Product>` to `<Product Condition="'$(Product)' == ''">ScanBridge</Product>` so PrintBridge projects can set their own.
+- [ ] **Step 3: Implement** `ProtocolNames`, `ProductIdentity`, the instance helpers and the delegating statics. Replace each literal listed in Files with the `ProductIdentity.ScanBridge` value. In `Directory.Build.props`, change `<Product>ScanBridge</Product>` to `<Product Condition="'$(Product)' == ''">ScanBridge</Product>` so PrintBridge projects can set their own.
 - [ ] **Step 4: Run the whole unit suite.** Expected: all existing tests plus the new ones PASS.
 - [ ] **Step 5: Commit** `git commit -m "Shared code takes its product names from one identity; ScanBridge's are pinned"`
 
@@ -231,9 +237,9 @@ Run: `dotnet test tests\Unit\ScanBridge.Tests.Unit.csproj --filter ProductIdenti
 - [ ] **Step 2:** FAIL → **Step 3:** implement → **Step 4:** PASS.
 - [ ] **Step 5: Commit** `"PC reassembles print jobs, spilling big ones to a private temp file"`
 
-### Task 7: SPIKE — capturing a job from the spooler (Windows Server, manual)
+### Task 7: SPIKE — capturing a job from the spooler (Windows Server, manual — OWNER RUNS THIS)
 
-Throwaway. The deliverable is a decision recorded in the spec, not product code.
+**Controller decision (30 Nov):** this cannot run in the build container. Route 1 (Local Port → pipe, no native code) is implemented in Task 8 as the default, because a bug there cannot crash the spooler. The steps below become the owner's verification script, written to `docs/printbridge/spike-spool-capture.md` by Task 13. Route 2 is built only if that verification fails. Implementers skip this task.
 
 **Files:**
 - Create: `docs/printbridge/spike-spool-capture.md` (findings), plus scratch code in `spikes/spool-capture/` (deleted when this task ends, not shipped)
@@ -297,21 +303,22 @@ Throwaway. The deliverable is a decision recorded in the spec, not product code.
 - [ ] **Step 2:** FAIL → **Step 3:** implement → **Step 4:** PASS.
 - [ ] **Step 5: Commit** `"Print jobs stream over the channel with credit flow control and cancel"`
 
-### Task 10: PC tray app and client installer (`PrintBridge.Client`)
+### Task 10: Print tab in the suite PC app (`RemoteBridge-Client.exe`)
 
 **Files:**
-- Create: `src/PrintBridge.Client/` mirroring `src/ScanBridge.Client` (`App.xaml(.cs)`, `MainWindow.xaml(.cs)`, `ClientInstaller.cs`, `app.manifest` asInvoker), with `<Product>PrintBridge</Product>` and `AssemblyName=PrintBridge-Client`.
-- Test: `tests/Unit/PrintBridge/ClientViewModelTests.cs`
+- Create: `src/PrintBridge.Core/MainPrintViewModel.cs`, `src/PrintBridge.Core/PrintAgentHost.cs`, `src/ScanBridge.Client/PrintTab.xaml(.cs)`
+- Modify: `src/ScanBridge.Client/ScanBridge.Client.csproj` (`AssemblyName=RemoteBridge-Client`, `<Product>RemoteBridge Suite</Product>`, references `PrintBridge.Core` + `PrintBridge.Printing`), `MainWindow.xaml(.cs)` (Scan and Print tabs; the existing content becomes the Scan tab unchanged in behaviour), `App.xaml.cs` (start `PrintAgentHost` beside the scan agent), `ClientInstaller.cs` (see below)
+- Test: `tests/Unit/PrintBridge/ClientViewModelTests.cs`, `tests/Unit/PrintBridge/ClientInstallerPlanTests.cs` (`Install_registers_both_addins`, `Install_removes_legacy_ScanBridge_run_key`, `Uninstall_keeps_user_settings`), using an install-plan function the same way Task 11 does
 
 **Interfaces:**
-- `App` startup calls `ProductIdentity.Use(ProductIdentity.PrintBridge)` first. It serves the local agent pipe (`PrintBridge.Agent`) for the plugin, the same way `ScanBridge.Agent/AgentHost.cs` does, and drives a `PcSession` per connected RDP link. The print delegate is: `TargetResolver` → `XpsJobPrinter.PrintAsync`.
+- `PrintAgentHost(ProductIdentity id /* PrintBridge */, Func<PrintJobBeginMessage, Stream, CancellationToken, Task<PrintResultMessage>> print)`: serves `id.Protocol.AgentPipeName` (`PrintBridge.Agent`) for the PrintBridge plugin, authenticated with `new ProductSecrets(id).GetOrCreateLocalSecret()`, the same way `ScanBridge.Agent/AgentHost.cs` does, and drives a `PcSession` per connected RDP link. `App` wires the print delegate as `TargetResolver` → `XpsJobPrinter.PrintAsync`. A crash inside the print path is caught and reported as `PrinterError`; it never takes down the scan agent.
 - `MainViewModel` (no WPF types in its public surface, so it can be tested):
   - `IReadOnlyList<LocalPrinter> Printers`, `string SelectedPrinter`, `PrinterOptions Options`, `PrintSettings Settings`
   - `void SelectPrinter(string name)` loads that printer's saved settings and options
   - `void Save()`, `Task PrintTestPageAsync()`
   - `TrayState State` (`NotConnected | Connected | Printing | LastJobFailed`)
   - `RecentJobs Recent`
-- `ClientInstaller`: `--install` lays the payload into `%LOCALAPPDATA%\Programs\PrintBridge` (same place ScanBridge's client uses its own folder), registers the add-in under `HKCU\...\AddIns\PrintBridge`, sets the start-with-Windows Run key `PrintBridge`, and creates a Start-menu shortcut. `--uninstall` removes exactly those. The setup window reuses `ScanBridge.Setup`.
+- `ClientInstaller`: `--install` installs the suite app, registers **both** add-ins (`AddIns\ScanBridge` → ScanBridge plugin, `AddIns\PrintBridge` → PrintBridge plugin), sets one Run key `RemoteBridge`, and creates one Start-menu shortcut "RemoteBridge Suite". It migrates an existing ScanBridge-Client install: it removes the old Run key and shortcut and leaves ScanBridge settings and secrets untouched. `--uninstall` removes both add-ins, the Run key, the shortcut and the install folder, and leaves user settings.
 - Sends `PrintTargetInfo` on connect and whenever the target changes.
 
 - [ ] **Step 1: Write the failing tests** (a fake printer list and capabilities):
@@ -320,13 +327,13 @@ Throwaway. The deliverable is a decision recorded in the spec, not product code.
   - `Unknown_saved_bin_is_dropped_when_printer_lacks_it`
   - `State_is_LastJobFailed_after_a_failed_job_and_Printing_while_one_runs`
 - [ ] **Step 2:** FAIL → **Step 3:** implement the view model, the XAML window (printer dropdown with the Windows default marked, settings controls bound to `Options`, Test page button, recent-jobs list), tray icon states and `ClientInstaller`.
-- [ ] **Step 4:** PASS. Then, manually on a PC: `PrintBridge-Client.exe --install`, check the add-in key exists, open the window, switch printers, print a test page.
-- [ ] **Step 5: Commit** `"PrintBridge tray app: choose a printer and its settings"`
+- [ ] **Step 4:** PASS. (Manual PC check is listed in Task 13.)
+- [ ] **Step 5: Commit** `"Suite PC app: Print tab beside Scan"`
 
 ### Task 11: Server executable — service, session launcher, installer
 
 **Files:**
-- Create: `src/PrintBridge.Server/Program.cs`, `ServerInstaller.cs`, `SessionLauncher.cs` (mirror `ScanBridge.Server`), `DefaultPrinter.cs`
+- Create (the `PrintBridge-Server.exe` engine, which the suite setup embeds): `src/PrintBridge.Server/Program.cs`, `ServerInstaller.cs`, `SessionLauncher.cs` (mirror `ScanBridge.Server`), `DefaultPrinter.cs`
 - Test: `tests/Unit/PrintBridge/ServerInstallerPlanTests.cs`
 
 **Interfaces:**
@@ -347,18 +354,18 @@ Throwaway. The deliverable is a decision recorded in the spec, not product code.
   - `Uninstall_plan_mentions_no_ScanBridge_or_TSPrint_names`: every step's target string excludes `ScanBridge` and `TSPrint`
   - `Plan_skips_feature_step_when_already_enabled`
 - [ ] **Step 2:** FAIL → **Step 3:** implement → **Step 4:** PASS.
-- [ ] **Step 5 (manual, on the test server):** `PrintBridge-Server.exe --install`; the printer `PrintBridge` appears; the service is running. Then `--uninstall`, and confirm that ScanBridge (if installed) still works.
 - [ ] **Step 6: Commit** `"PrintBridge server: service, printer and installer"`
 
-### Task 12: Build, CI and packaging
+### Task 12: Suite server setup, build, CI and packaging
 
 **Files:**
-- Modify: `ScanBridge.sln` (add the 5 new projects), `tests/Unit/ScanBridge.Tests.Unit.csproj` (references to `PrintBridge.Core`, `PrintBridge.Printing`, `PrintBridge.Server`, `PrintBridge.SessionAgent`, `PrintBridge.Client`), `installer/Build-All.ps1`, `.github/workflows/build.yml`
+- Create: `src/RemoteBridge.ServerSetup/` (`AssemblyName=RemoteBridge-Server`, admin manifest, reuses `ScanBridge.Setup` window components): embeds `ScanBridge-Server.exe` and `PrintBridge-Server.exe`, setup window with Scanning/Printing checkboxes (both on), runs each engine's own `--install` / `--uninstall`; CLI `--install [--scan] [--print]`, `--uninstall`, `--help`. Pure `SuiteSetupPlan.For(bool scan, bool print, bool uninstall) -> IReadOnlyList<(string Exe, string Args)>` with tests `Default_installs_both`, `Scan_only_never_touches_print`, `Uninstall_runs_both_uninstalls`.
+- Modify: `ScanBridge.sln` (add the new projects), `tests/Unit/ScanBridge.Tests.Unit.csproj` (references to `PrintBridge.Core`, `PrintBridge.Printing`, `PrintBridge.Server`, `PrintBridge.SessionAgent`, `PrintBridge.Client`), `installer/Build-All.ps1`, `.github/workflows/build.yml`
 
-- [ ] **Step 1:** Extend `Build-All.ps1` to publish `PrintBridge-Server.exe` and `PrintBridge-Client.exe` into `build\dist\`, embedding `PrintBridge.DvcPlugin.dll` (both bitnesses) in the client, and the port monitor (if route 2) in the server, with resource prefix `PrintBridge.Payload.`.
-- [ ] **Step 2:** Add a CI step: `build\dist` contains exactly the four executables, and running `PrintBridge-Client.exe --extract <tmp>` lists both plugin DLLs.
+- [ ] **Step 1:** Extend `Build-All.ps1`: publish `ScanBridge-Server.exe` and `PrintBridge-Server.exe` as before/new, then `RemoteBridge-Server.exe` embedding both; publish `RemoteBridge-Client.exe` embedding both bitnesses of `ScanBridge.DvcPlugin.dll` and `PrintBridge.DvcPlugin.dll` (plus everything the ScanBridge client already embeds). `build\dist\` ships exactly `RemoteBridge-Server.exe` and `RemoteBridge-Client.exe`.
+- [ ] **Step 2:** Add a CI step: `build\dist` contains exactly the two suite executables, and `RemoteBridge-Client.exe --extract <tmp>` lists all four plugin DLLs. Make sure the workflow keeps `workflow_dispatch`.
 - [ ] **Step 3:** Run CI. Expected: green, with the unit test count higher than before by the tests added in Tasks 1–11.
-- [ ] **Step 4: Commit** `"Build and ship PrintBridge beside ScanBridge"`
+- [ ] **Step 4: Commit** `"Ship RemoteBridge Suite: one server setup, one PC app"`
 
 ### Task 13: Docs, support scripts, end-to-end verification
 
@@ -378,6 +385,36 @@ Throwaway. The deliverable is a decision recorded in the spec, not product code.
 
 ---
 
+### Task 14: Suite branding — rename umbrella, remove third-party names, logo
+
+**Files:**
+- Rename: `ScanBridge.sln` → `RemoteBridge.sln` (update `build.yml`, `Build-All.ps1`, docs that reference it)
+- Create: `assets/remotebridge.svg` (suite mark), `assets/remotebridge.ico` (16/24/32/48/64/256, generated from the SVG with a script under `installer/tools/`), product marks `assets/scanbridge.svg` (exists; restyle to match) and `assets/printbridge.svg`
+- Modify: every file found by `grep -rniE "tsscan|tsprint|terminal ?works|thinprint|fabulatech|scanredirector|comparable to|functionally comparable" --exclude-dir=.git .`
+
+- [ ] **Step 1:** Write `tests/Unit/NoThirdPartyNamesTest.cs`: `Repository_mentions_no_third_party_products` walks the repo root (found by locating `RemoteBridge.sln` upward), skips `.git`, `bin` and `obj`, and asserts that none of the names above occur, case-insensitively, in any text file. (Exclude only this test file itself.)
+- [ ] **Step 2:** Run → FAIL (lists the files).
+- [ ] **Step 3:** Rewrite each hit so the sentence still makes sense, describing the product on its own terms (e.g. "Scanner redirection over RDP" with no comparison). Rename the solution. Create the marks: flat geometric, two-tone, legible at 16 px, matching between suite and products.
+- [ ] **Step 4:** Run → PASS. The full local build is green.
+- [ ] **Step 5: Commit** `"RemoteBridge Suite branding; product described on its own terms"`
+
+### Task 15: Professional UI — suite PC app and both setup windows
+
+**Files:**
+- Create: `src/ScanBridge.Common.Ui/` (WPF class library: `Theme.xaml` resource dictionary with colour/typography/spacing tokens, light + dark following the Windows app theme; `Icons.xaml` with named glyph constants from `Segoe Fluent Icons` / `Segoe MDL2 Assets`; styles for buttons, tabs, cards, toggles, combo boxes and list rows)
+- Modify: `src/ScanBridge.Client/MainWindow.xaml`, `PrintTab.xaml`, `ScanPreviewWindow.xaml`; `src/ScanBridge.Setup/SetupWindow.xaml`; tray icon states use the new ICO set
+
+- [ ] **Step 1:** Load the `frontend-design:frontend-design` skill and settle one visual direction for the suite. Write it as a header comment in `Theme.xaml` (palette, type scale, spacing, corner radius, icon usage).
+- [ ] **Step 2:** Write `tests/Unit/NoEmojiInUiTest.cs`: `Xaml_and_ui_strings_contain_no_emoji` scans every `*.xaml` and `*.xaml.cs` under `src/` for code points in the emoji ranges (U+1F300–U+1FAFF, U+2600–U+27BF, U+1F000–U+1F2FF) and fails, listing the hits.
+- [ ] **Step 3:** Run → FAIL if any emoji exist (otherwise it passes, which is fine).
+- [ ] **Step 4:** Implement the theme and restyle the three windows. Keep every existing binding, name and click handler (no behaviour change). Window chrome: suite logo plus title "RemoteBridge Suite". Tabs: Scan / Print with Fluent glyphs. A status pill shows the connection state, and a recent-jobs list shows a status glyph per row.
+- [ ] **Step 5:** Run → PASS. The full local build is green (XAML compiles under `EnableWindowsTargeting`).
+- [ ] **Step 6: Commit** `"RemoteBridge Suite look: shared theme, Fluent icons, redesigned windows"`
+
+### Task 16: Rename the GitHub repository (controller only)
+
+- [ ] After the final review passes, rename the repo to `RemoteBridge-Suite` with `gh api -X PATCH repos/voheradhyan/scanbridge -f name=RemoteBridge-Suite`, run `git remote set-url origin` to the new URL, push, and confirm `gh api repos/voheradhyan/RemoteBridge-Suite --jq .full_name`.
+
 ## Spec coverage check
 
 | Spec item | Task |
@@ -396,3 +433,7 @@ Throwaway. The deliverable is a decision recorded in the spec, not product code.
 | §6.8 own PSK/pairing, no LAN fallback | 1 (separate `Software\PrintBridge` secret path), 9. ScanBridge's pairing code only authenticates the LAN fallback, so with no fallback in v1 PrintBridge ships no pairing UI. Its PSK is the per-session/local secret under its own key. |
 | §6.9 format field, Core free of WPF, swappable transport | 3, 4 (csproj rule), 9 (`FrameChannel` over any `Stream`) |
 | §6.10 docs and scripts | 13 |
+| §9 suite packaging, one PC app, identity passed | 1, 10, 12 |
+| §9 no third-party names, logo, sln rename | 14 |
+| §9 professional UI, Fluent icons, no emoji | 15 |
+| §9 GitHub repo rename | 16 |
