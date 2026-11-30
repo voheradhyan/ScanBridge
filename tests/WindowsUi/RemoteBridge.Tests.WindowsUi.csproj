@@ -9,6 +9,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <IsPackable>false</IsPackable>
+    <!-- The client executable is x64-only; match it so the reference does not warn. -->
+    <PlatformTarget>x64</PlatformTarget>
     <AssemblyName>RemoteBridge.Tests.WindowsUi</AssemblyName>
     <RootNamespace>RemoteBridge.Tests.WindowsUi</RootNamespace>
   </PropertyGroup>
@@ -28,6 +30,12 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\PrintBridge.Printing\PrintBridge.Printing.csproj" />
     <ProjectReference Include="..\..\src\PrintBridge.Core\PrintBridge.Core.csproj" />
+    <!-- The windows the screenshot tests render. -->
+    <ProjectReference Include="..\..\src\ScanBridge.Client\ScanBridge.Client.csproj" />
+    <ProjectReference Include="..\..\src\ScanBridge.Setup\ScanBridge.Setup.csproj" />
+    <ProjectReference Include="..\..\src\ScanBridge.Common.Ui\ScanBridge.Common.Ui.csproj" />
+    <ProjectReference Include="..\..\src\ScanBridge.Agent\ScanBridge.Agent.csproj" />
+    <ProjectReference Include="..\..\src\ScanBridge.Protocol\ScanBridge.Protocol.csproj" />
   </ItemGroup>
 
   <ItemGroup>

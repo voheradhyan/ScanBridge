@@ -181,6 +181,16 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Fills the scanner list from the given scanners without enumerating hardware. Used only by
+    /// the screenshot tests (InternalsVisibleTo); the running app never calls it.
+    /// </summary>
+    internal void ShowScannersForTest(IReadOnlyList<ScannerInfo> found)
+    {
+        _lastFound = found;
+        RebuildRows();
+    }
+
     /// <summary>Redraws the two grids from data already in hand. Cheap; safe to call often.</summary>
     private void RebuildRows()
     {

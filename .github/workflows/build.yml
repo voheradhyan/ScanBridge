@@ -63,12 +63,41 @@ jobs:
       - name: Run unit tests
         run: >
           dotnet test tests\Unit\ScanBridge.Tests.Unit.csproj -c Release --no-build
+          --filter "Category!=Screenshots"
           --logger "console;verbosity=normal"
 
       - name: Run Windows UI tests
         run: >
           dotnet test tests\WindowsUi\RemoteBridge.Tests.WindowsUi.csproj -c Release --no-build
+          --filter "Category!=Screenshots"
           --logger "console;verbosity=normal"
+
+      # Renders the PC app windows (light and dark) to PNG so the look can be reviewed from the
+      # run. A window that throws while being built or rendered fails the step; how the pixels
+      # look is for a person to judge, so nothing is compared.
+      - name: Render UI screenshots
+        env:
+          SCREENSHOT_DIR: ${{ github.workspace }}\ui-screenshots
+        run: >
+          dotnet test tests\WindowsUi\RemoteBridge.Tests.WindowsUi.csproj -c Release --no-build
+          --filter "Category=Screenshots"
+          --logger "console;verbosity=normal"
+
+      # Each PNG as one base64 line between markers, so the images can be read from the log
+      # without downloading the artifact.
+      - name: Print screenshots
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem "${{ github.workspace }}\ui-screenshots" -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object { "===PNG $($_.Name)==="; [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)); "===END===" }
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots
+          path: ui-screenshots
+          if-no-files-found: warn
 
       - name: Build the TWAIN constant checker
         # No --no-restore here, unlike every other managed step. ConstantCheck is deliberately

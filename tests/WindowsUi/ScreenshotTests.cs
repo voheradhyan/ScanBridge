@@ -1,0 +1,230 @@
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using PrintBridge.Core;
+using ScanBridge.Agent;
+using ScanBridge.Client;
+using ScanBridge.Common.Ui;
+using ScanBridge.Protocol;
+using ScanBridge.Setup;
+using Xunit;
+
+namespace RemoteBridge.Tests.WindowsUi;
+
+/// <summary>
+/// Renders the suite windows to PNG (light and dark) so the look can be reviewed from CI, where
+/// WPF actually runs. Nothing is compared: a pixel difference is a cosmetic matter for a human.
+/// What does fail the test is a window that throws while it is built or rendered, which is a real
+/// XAML or code-behind bug (a missing resource key, a wrong x:Name, a bad template).
+///
+/// Windows are never shown: they are built, measured, arranged and drawn into a bitmap at 96 dpi,
+/// so no desktop session is needed and the scanner enumeration that runs on Loaded never starts.
+/// The theme is forced through <see cref="ThemeManager.ForcedDark"/>; the registry is not read.
+/// Output goes to SCREENSHOT_DIR, or "screenshots" beside the test binary.
+/// </summary>
+[Trait("Category", "Screenshots")]
+[Trait("Platform", "Windows")]
+public class ScreenshotTests
+{
+    [Fact]
+    public void Render_the_suite_windows_in_both_themes()
+    {
+        string dir = Environment.GetEnvironmentVariable("SCREENSHOT_DIR") is { Length: > 0 } env
+            ? env
+            : Path.Combine(AppContext.BaseDirectory, "screenshots");
+        Directory.CreateDirectory(dir);
+
+        var failures = Sta.Run(() => RenderAll(dir));
+
+        Assert.True(failures.Count == 0,
+            "These windows threw while being built or rendered:" + Environment.NewLine +
+            string.Join(Environment.NewLine, failures));
+    }
+
+    private static List<string> RenderAll(string dir)
+    {
+        var failures = new List<string>();
+
+        // One Application for the whole run, on this thread. Pack URIs to the shared theme need it.
+        _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+
+        try
+        {
+            foreach (bool dark in new[] { false, true })
+            {
+                string theme = dark ? "dark" : "light";
+                ThemeManager.ForcedDark = dark;
+
+                Capture(failures, dir, $"main-scan-{theme}", () => MainWindowFor(printTab: false), 920, 700);
+                Capture(failures, dir, $"main-print-{theme}", () => MainWindowFor(printTab: true), 920, 700);
+                Capture(failures, dir, $"setup-suite-{theme}", SuiteSetup, 580, null);
+                Capture(failures, dir, $"scan-preview-{theme}", Preview, 620, 760);
+            }
+        }
+        finally
+        {
+            ThemeManager.ForcedDark = null;
+        }
+
+        return failures;
+    }
+
+    /// <summary>Builds the window, lays it out at the given size and writes it as a PNG.</summary>
+    private static void Capture(List<string> failures, string dir, string name,
+        Func<Window> build, double width, double? height)
+    {
+        Window? window = null;
+        try
+        {
+            window = build();
+
+            // A null height means "as tall as the content needs" (the setup window sizes itself).
+            window.Measure(new Size(width, height ?? double.PositiveInfinity));
+            double h = height ?? Math.Ceiling(window.DesiredSize.Height);
+            window.Arrange(new Rect(0, 0, width, h));
+            window.UpdateLayout();
+
+            var visual = new DrawingVisual();
+            using (DrawingContext dc = visual.RenderOpen())
+            {
+                // The window's own background first, so a template that draws none still gives
+                // an opaque image, then the window on top.
+                dc.DrawRectangle(window.Background, null, new Rect(0, 0, width, h));
+                dc.DrawRectangle(new VisualBrush(window), null, new Rect(0, 0, width, h));
+            }
+
+            var bitmap = new RenderTargetBitmap((int)width, (int)h, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using FileStream file = File.Create(Path.Combine(dir, name + ".png"));
+            encoder.Save(file);
+        }
+        catch (Exception ex)
+        {
+            failures.Add($"{name}: {ex}");
+        }
+        finally
+        {
+            Release(window);
+        }
+    }
+
+    /// <summary>Closes a never-shown window so it stops listening for theme changes.</summary>
+    private static void Release(Window? window)
+    {
+        try
+        {
+            if (window is MainWindow main) main.AllowExit();
+            window?.Close();
+        }
+        catch (Exception)
+        {
+            // Cleanup only; the render result stands.
+        }
+    }
+
+    // ------------------------------------------------------------------ the windows
+
+    private static MainWindow MainWindowFor(bool printTab)
+    {
+        var host = new AgentHost(new ScanHostRunner(), new byte[32]);
+        MainPrintViewModel vm = BuildPrintViewModel();
+
+        var window = new MainWindow(host, new ScanHostRunner(), vm);
+        window.ShowScannersForTest(new[]
+        {
+            Scanner("flatbed-1", "Office flatbed scanner", ScannerFeatures.Flatbed | ScannerFeatures.Color),
+            Scanner("feeder-2", "Front desk document feeder",
+                ScannerFeatures.Feeder | ScannerFeatures.Duplex | ScannerFeatures.Color),
+        });
+
+        window.Tabs.SelectedItem = printTab ? window.PrintTabItem : window.ScanTabItem;
+        return window;
+    }
+
+    private static ScannerInfo Scanner(string id, string name, ScannerFeatures features) =>
+        new(id, name, "Example", ScannerInterface.Twain, ScannerStatus.Ready, features, false);
+
+    private static MainPrintViewModel BuildPrintViewModel()
+    {
+        var recent = new RecentJobs();
+        // Added oldest first; the list shows newest first.
+        recent.Add(new RecentJob(DateTime.Now.AddMinutes(-42), "Quarterly report.pdf", "Office laser", 0,
+            PrintStatus.Cancelled, "Cancelled."));
+        recent.Add(new RecentJob(DateTime.Now.AddMinutes(-18), "Invoice 20418.docx", "Front desk label printer", 1,
+            PrintStatus.PrinterError, "The printer reported a paper jam."));
+        recent.Add(new RecentJob(DateTime.Now.AddMinutes(-3), "Delivery note.xlsx", "Office laser", 2,
+            PrintStatus.Received, "Received."));
+        recent.Add(new RecentJob(DateTime.Now.AddMinutes(-1), "Meeting agenda.docx", "Office laser", 1,
+            PrintStatus.Printed, "Printed."));
+
+        string config = Path.Combine(Path.GetTempPath(), "rb-shot-" + Guid.NewGuid().ToString("N") + ".json");
+        return new MainPrintViewModel(new FakeCatalog(), config, new FakeActivity(), recent,
+            (_, _, _) => Task.FromResult((PrintStatus.Printed, 1, "Printed.")));
+    }
+
+    private static SetupWindow SuiteSetup() => new(new SetupPlan
+    {
+        ProductName = "Server",
+        Summary = "Scanning and printing for Remote Desktop sessions.",
+        DefaultDirectory = @"C:\Program Files\RemoteBridge",
+        OffersComponents = true,
+        OffersDesktopShortcut = true,
+        RequiresElevation = true,
+        ExistingInstall = () => null,
+        ExistingVersion = () => null,
+        Install = (_, _) => 0,
+        Uninstall = _ => 0,
+    });
+
+    private static ScanPreviewWindow Preview()
+    {
+        // A stand-in page: white paper with a few grey text lines, encoded as PNG.
+        var visual = new DrawingVisual();
+        using (DrawingContext dc = visual.RenderOpen())
+        {
+            dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, 600, 800));
+            for (int i = 0; i < 18; i++)
+                dc.DrawRectangle(Brushes.Gray, null, new Rect(60, 80 + i * 36, i % 5 == 4 ? 240 : 480, 10));
+        }
+        var rtb = new RenderTargetBitmap(600, 800, 96, 96, PixelFormats.Pbgra32);
+        rtb.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(rtb));
+        using var ms = new MemoryStream();
+        encoder.Save(ms);
+        return new ScanPreviewWindow(ms.ToArray(), "PNG", (int)ms.Length);
+    }
+
+    // ------------------------------------------------------------------ fakes
+
+    private sealed class FakeCatalog : IPrinterCatalog
+    {
+        private static readonly LocalPrinter[] Printers =
+        {
+            new("Office laser", IsDefault: true, IsOnline: true),
+            new("Front desk label printer", IsDefault: false, IsOnline: false),
+            new("Microsoft Print to PDF", IsDefault: false, IsOnline: true),
+        };
+
+        public IReadOnlyList<LocalPrinter> List() => Printers;
+
+        public PrinterOptions Capabilities(string name) => new(
+            new[] { Duplex.OneSided, Duplex.LongEdge, Duplex.ShortEdge },
+            Color: true,
+            new[] { "A4", "Letter", "Legal" },
+            new[] { ("auto", "Automatic"), ("tray1", "Tray 1"), ("manual", "Manual feed") },
+            MaxCopies: 99);
+
+        public string? WindowsDefault() => "Office laser";
+    }
+
+    private sealed class FakeActivity : IPrintActivity
+    {
+        public int ConnectedLinks => 1;
+        public int ActiveJobs => 0;
+        public event Action? Changed { add { } remove { } }
+    }
+}
