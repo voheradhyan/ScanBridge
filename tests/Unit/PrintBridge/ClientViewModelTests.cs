@@ -53,7 +53,7 @@ public sealed class ClientViewModelTests : IDisposable
         return c;
     }
 
-    private MainPrintViewModel Make(FakeCatalog catalog, FakeActivity? activity = null, RecentJobs? recent = null,
+    private MainPrintViewModel Make(IPrinterCatalog catalog, FakeActivity? activity = null, RecentJobs? recent = null,
         Func<string, PrintSettings, CancellationToken, Task<(PrintStatus, int, string)>>? test = null) =>
         new(catalog, ConfigPath, activity ?? new FakeActivity(), recent ?? new RecentJobs(),
             test ?? ((_, _, _) => Task.FromResult((PrintStatus.Printed, 1, "ok"))));
@@ -151,6 +151,35 @@ public sealed class ClientViewModelTests : IDisposable
         Assert.Equal(ColorMode.PrinterDefault, vm.Settings.Color);
         Assert.Null(vm.Settings.PaperSize);
         Assert.Equal(2, vm.Settings.Copies); // still valid, kept
+    }
+
+    [Fact]
+    public void Unreadable_capabilities_keep_saved_settings_and_save_does_not_erase_them()
+    {
+        var saved = new PrintSettings(Copies: 4, Duplex: Duplex.LongEdge, PaperSize: "ISOA4", InputBin: "Tray2");
+        var config = new PrintBridgeConfig { TargetPrinter = "Office" };
+        config.PerPrinter["Office"] = saved;
+        SettingsStore.Save(config, ConfigPath);
+
+        var catalog = new ThrowingCatalog { Default = "Office" };
+        catalog.Printers.Add(new LocalPrinter("Office", true, true));
+
+        using (var vm = Make(catalog))
+        {
+            Assert.Equal(saved, vm.Settings);
+            vm.Save();
+        }
+
+        Assert.Equal(saved, SettingsStore.Load(ConfigPath).PerPrinter["Office"]);
+    }
+
+    private sealed class ThrowingCatalog : IPrinterCatalog
+    {
+        public List<LocalPrinter> Printers { get; } = new();
+        public string? Default { get; set; }
+        public IReadOnlyList<LocalPrinter> List() => Printers;
+        public PrinterOptions Capabilities(string name) => throw new InvalidOperationException("driver");
+        public string? WindowsDefault() => Default;
     }
 
     [Fact]

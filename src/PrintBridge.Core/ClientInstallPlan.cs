@@ -31,8 +31,13 @@ public sealed record RegisterUninstallEntry(string Key, string DisplayName, stri
 
 public sealed record RemoveUninstallEntry(string Key) : InstallStep;
 
-/// <summary>Delete an installed program folder. Never a settings or secrets location.</summary>
-public sealed record DeleteDirectory(string Path) : InstallStep;
+/// <summary>
+/// Delete an installed program folder. Never a settings or secrets location.
+/// <paramref name="OnlyIfAllAddInsRegistered"/> is for the legacy folder: the runner skips it when
+/// any add-in registration was skipped (its DLL missing), so a registration is never left
+/// pointing into a deleted folder.
+/// </summary>
+public sealed record DeleteDirectory(string Path, bool OnlyIfAllAddInsRegistered = false) : InstallStep;
 
 /// <summary>
 /// The suite PC app's install and uninstall, as an ordered list of steps computed from the
@@ -100,7 +105,7 @@ public static class ClientInstallPlan
         steps.Add(new RemoveShortcuts(LegacyShortcutName));
         steps.Add(new RemoveUninstallEntry(LegacyUninstallKey));
         if (!string.IsNullOrEmpty(o.LegacyInstallDirectory) && !SameDirectory(o.LegacyInstallDirectory, o.InstallDirectory))
-            steps.Add(new DeleteDirectory(o.LegacyInstallDirectory));
+            steps.Add(new DeleteDirectory(o.LegacyInstallDirectory, OnlyIfAllAddInsRegistered: true));
 
         return steps;
     }

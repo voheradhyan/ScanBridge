@@ -261,6 +261,9 @@ public static class ClientInstaller
     {
         public int Problems { get; private set; }
 
+        /// <summary>True once an add-in registration was skipped because its DLL is missing.</summary>
+        private bool _addInSkipped;
+
         public void Execute(InstallStep step)
         {
             switch (step)
@@ -275,7 +278,7 @@ public static class ClientInstaller
                     break;
 
                 case RegisterAddIn add:
-                    RegisterWithRdpClient(add);
+                    if (!RegisterWithRdpClient(add)) _addInSkipped = true;
                     break;
 
                 case UnregisterAddIn remove:
@@ -330,7 +333,9 @@ public static class ClientInstaller
                     break;
 
                 case DeleteDirectory delete:
-                    DeleteFolder(delete.Path);
+                    if (delete.OnlyIfAllAddInsRegistered && _addInSkipped)
+                        Console.WriteLine($"  keeping {delete.Path}: an add-in could not be registered, so the old copy may still be needed");
+                    else DeleteFolder(delete.Path);
                     break;
 
                 default:
@@ -354,17 +359,18 @@ public static class ClientInstaller
         /// Registers an add-in mstsc.exe loads. Which bitness that is depends on the Remote
         /// Desktop client, not on us; the plan already chose the one matching this OS.
         /// </summary>
-        private static void RegisterWithRdpClient(RegisterAddIn add)
+        private static bool RegisterWithRdpClient(RegisterAddIn add)
         {
             if (!File.Exists(add.PluginPath))
             {
                 Console.Error.WriteLine($"  the {add.AddInName} add-in was not laid down at {add.PluginPath}; not registering it");
-                return;
+                return false;
             }
 
             var registration = new AddInRegistration(IdentityFor(add.AddInName));
             registration.Register(add.PluginPath);
             Console.WriteLine($"  registered   HKCU\\{registration.KeyPath}");
+            return true;
         }
 
         private static ProductIdentity IdentityFor(string addInName)

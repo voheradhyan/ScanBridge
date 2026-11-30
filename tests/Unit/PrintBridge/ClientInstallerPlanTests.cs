@@ -59,10 +59,22 @@ public sealed class ClientInstallerPlanTests
         Assert.Contains(new RemoveRunKey("ScanBridge"), steps);
         Assert.Contains(new RemoveShortcuts("ScanBridge"), steps);
         Assert.Contains(new RemoveUninstallEntry("ScanBridge"), steps);
-        Assert.Contains(new DeleteDirectory(Old), steps);
+        Assert.Contains(new DeleteDirectory(Old, OnlyIfAllAddInsRegistered: true), steps);
 
         // The legacy value is removed, never written.
         Assert.DoesNotContain(steps.OfType<SetRunKey>(), s => s.ValueName == "ScanBridge");
+    }
+
+    [Fact]
+    public void Legacy_folder_deletion_is_conditional_on_every_addin_being_registered()
+    {
+        var steps = ClientInstallPlan.ForInstall(Options());
+
+        var legacy = Assert.Single(steps.OfType<DeleteDirectory>());
+        Assert.True(legacy.OnlyIfAllAddInsRegistered);
+        // and it comes after both registrations, so the runner knows whether one was skipped
+        int lastRegister = steps.ToList().FindLastIndex(x => x is RegisterAddIn);
+        Assert.True(steps.ToList().IndexOf(legacy) > lastRegister);
     }
 
     [Fact]

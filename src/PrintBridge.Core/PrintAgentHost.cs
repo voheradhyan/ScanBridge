@@ -15,7 +15,9 @@ namespace PrintBridge.Core;
 ///
 /// Deliberately a close copy of ScanBridge.Agent.AgentHost's pipe and authentication code rather
 /// than a shared base: that class is deployed and working, and the two products must stay free to
-/// diverge. The differences are the product identity (pipe name, secret, labels all come from the
+/// diverge. NOTE: the authentication code (AuthenticateAsync, VerifyAgainstTheStoredSecret,
+/// CallerIsThisUser) is duplicated on purpose; a fix to it must go in ScanBridge.Agent.AgentHost too.
+/// The differences are the product identity (pipe name, secret, labels all come from the
 /// <see cref="ProductIdentity"/> passed in; there are no process-wide statics here, because one
 /// process hosts both products) and what follows the handshake.
 ///

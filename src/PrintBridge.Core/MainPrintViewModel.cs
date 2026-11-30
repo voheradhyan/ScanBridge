@@ -210,10 +210,20 @@ public sealed class MainPrintViewModel : IDisposable
             return;
         }
 
-        try { Options = _catalog.Capabilities(name); }
-        catch (Exception) { Options = NoOptions; } // a driver that will not answer still lets the printer be chosen
-
-        _settings = Normalise(SettingsStore.For(_config, name), Options);
+        PrintSettings saved = SettingsStore.For(_config, name);
+        try
+        {
+            Options = _catalog.Capabilities(name);
+            _settings = Normalise(saved, Options);
+        }
+        catch (Exception)
+        {
+            // A driver that will not answer still lets the printer be chosen. What it can do is
+            // unknown, not "nothing", so the saved settings are kept as they are (shown, and
+            // written back unchanged by Save) rather than clamped against no options.
+            Options = NoOptions;
+            _settings = saved;
+        }
     }
 
     /// <summary>
