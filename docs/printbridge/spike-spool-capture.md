@@ -148,12 +148,26 @@ Also run once with the **same** user signed in twice (two sessions) printing at 
 which session receives it (it should be that user's most recently active session; the service log
 says which).
 
-### B3. Check the bytes are valid
+### B3. Check the bytes are Microsoft XPS, and that the PC prints them
 
-Take one buffered file while a long job is in transit (`%ProgramData%\PrintBridge\spool\<id>.spool`,
-as an administrator), copy it and rename the copy to `.xps`. It should open in the XPS viewer or
-print through PrintBridge's own test path. Files normally disappear within seconds, so use a
-200-page job.
+The v4 "Microsoft XPS Document Writer" can emit **OpenXPS (OXPS)** as well as Microsoft XPS. The PC
+prints with WPF, which opens Microsoft XPS only, and the Windows XPS Viewer opens **both**, so
+"it opens in the XPS Viewer" proves nothing here. Check the real thing two ways:
+
+1. **Through the real print path.** Print a 200-page job to **PrintBridge** from an application in an
+   RDP session and watch the PC's tray (or run `PB-SELF-TEST.bat` for the PC-side path). The job must
+   print, and the tray's recent-jobs list must show it as printed. If the server produced OpenXPS the
+   PC refuses it with **"The server produced OpenXPS, which this version cannot print"**, which also
+   appears in the event log; that is a B3 failure.
+2. **By content type.** While the long job is in transit, copy the buffered file
+   (`%ProgramData%\PrintBridge\spool\<id>-<guid>.spool`, as an administrator; the name carries a random
+   part, so list the folder), rename the copy to `.zip`, and open `[Content_Types].xml` and
+   `_rels\.rels`. Microsoft XPS has `application/vnd.ms-package.xps-fixeddocumentsequence+xml` and
+   the relationship `http://schemas.microsoft.com/xps/2005/06/fixedrepresentation`. OpenXPS names
+   `oxps` / `openxps.org` instead. Record which you saw.
+
+If it is OpenXPS, set the printer's output format back to XPS (its Printing Preferences, Advanced
+options, if the driver offers one) or add OpenXPS conversion before release; the shipped client cannot print it.
 
 ## Decision
 
@@ -162,7 +176,7 @@ print through PrintBridge's own test path. Files normally disappear within secon
 - Part A: every print gave exactly one printing job with a user value;
 - B1 passed for every account kind you will deploy;
 - B2: 10 of 10 runs gave each user only their own, complete document, with no event-log warnings;
-- B3: the captured bytes are valid XPS.
+- B3: the captured bytes are Microsoft XPS (not OpenXPS) and the PC prints them.
 
 Keep the date, server build, the user forms seen and the table above; they go into the README status table when its PrintBridge section is written.
 

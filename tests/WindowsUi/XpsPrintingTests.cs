@@ -60,4 +60,46 @@ public class XpsPrintingTests
         Assert.Same(task, done);
         Assert.Equal(PrintStatus.Cancelled, (await task).Status);
     }
+
+    /// <summary>A package shaped like OpenXPS: the OpenXPS start-part relationship and content type.</summary>
+    private static MemoryStream OpenXpsPackage()
+    {
+        var stream = new MemoryStream();
+        using (var package = Package.Open(stream, FileMode.Create, FileAccess.ReadWrite))
+        {
+            var part = package.CreatePart(
+                new Uri("/FixedDocumentSequence.fdseq", UriKind.Relative),
+                "application/oxps-fixeddocumentsequence+xml");
+            using (var w = new StreamWriter(part.GetStream())) w.Write("<FixedDocumentSequence xmlns=\"http://schemas.openxps.org/oxps/v1.0\"/>");
+            package.CreateRelationship(part.Uri, TargetMode.Internal,
+                "http://schemas.openxps.org/oxps/v1.0/fixedrepresentation");
+        }
+        stream.Position = 0;
+        return stream;
+    }
+
+    [Fact]
+    public async Task OpenXps_is_reported_as_InvalidDocument_with_a_clear_message()
+    {
+        using var oxps = OpenXpsPackage();
+
+        var (status, pages, message) = await XpsJobPrinter.PrintAsync(
+            oxps, "irrelevant", new PrintSettings(), 1, CancellationToken.None);
+
+        Assert.Equal(PrintStatus.InvalidDocument, status);
+        Assert.Equal(0, pages);
+        Assert.Equal("The server produced OpenXPS, which this version cannot print", message);
+    }
+
+    [Fact]
+    public async Task A_normal_xps_is_not_mistaken_for_OpenXps()
+    {
+        using var xps = TestPage.Build("x", new PrintSettings());
+
+        var (status, _, message) = await XpsJobPrinter.PrintAsync(
+            xps, "PrintBridge-no-such-printer-" + Guid.NewGuid(), new PrintSettings(), 1, CancellationToken.None);
+
+        Assert.NotEqual(OpenXps.UnsupportedMessage, message);
+        Assert.Equal(PrintStatus.PrinterNotFound, status); // got past the format check
+    }
 }

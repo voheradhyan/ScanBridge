@@ -72,6 +72,16 @@ public static class XpsJobPrinter
             try
             {
                 package = Package.Open(source, FileMode.Open, FileAccess.Read);
+
+                // OpenXPS is a different format that XpsDocument cannot open; name it instead of
+                // reporting a vague corrupt-file error.
+                if (OpenXps.IsOpenXps(
+                        package.GetRelationships().Select(r => r.RelationshipType),
+                        package.GetParts().Select(p => p.ContentType)))
+                {
+                    return (PrintStatus.InvalidDocument, 0, OpenXps.UnsupportedMessage);
+                }
+
                 PackageStore.AddPackage(packageUri, package);
                 registered = true;
                 document = new XpsDocument(package, CompressionOption.NotCompressed, packageUri.AbsoluteUri);
