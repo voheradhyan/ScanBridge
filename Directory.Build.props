@@ -28,7 +28,7 @@
 
   <PropertyGroup>
     <Version>1.1.0</Version>
-    <Product>ScanBridge</Product>
+    <Product Condition="'$(Product)' == ''">ScanBridge</Product>
     <Company>Dhyan Vohera</Company>
     <Authors>Dhyan Vohera</Authors>
     <Copyright>Copyright 2026 Dhyan Vohera</Copyright>

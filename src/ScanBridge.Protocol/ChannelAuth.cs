@@ -52,8 +52,20 @@ public static class ChannelAuth
         return HMACSHA256.HashData(key, buffer);
     }
 
-    public const string InitiatorLabel = "ScanBridge/v1/initiator";
-    public const string ResponderLabel = "ScanBridge/v1/responder";
+    public static string InitiatorLabel => ProtocolNames.ScanBridge.InitiatorLabel;
+    public static string ResponderLabel => ProtocolNames.ScanBridge.ResponderLabel;
+
+    /// <summary>
+    /// The MAC for a product other than ScanBridge: same construction, that product's label
+    /// (<see cref="ProtocolNames.InitiatorLabel"/> or <see cref="ProtocolNames.ResponderLabel"/>).
+    /// </summary>
+    public static byte[] ComputeMac(
+        byte[] key, bool initiator, ProtocolNames names, byte[] initiatorNonce, byte[] responderNonce, uint sessionId)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        return ComputeMac(key, initiator ? names.InitiatorLabel : names.ResponderLabel,
+            initiatorNonce, responderNonce, sessionId);
+    }
 
     /// <summary>Constant-time comparison — never use SequenceEqual for a MAC check.</summary>
     public static bool Verify(byte[] expected, byte[] actual)

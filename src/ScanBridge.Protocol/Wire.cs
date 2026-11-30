@@ -27,12 +27,12 @@ public static class Wire
     /// <summary>Credit is topped up once half the window has been consumed.</summary>
     public const int CreditRefillThreshold = DefaultCreditWindow / 2;
 
-    public const string DvcChannelName = "ScanBridge";
+    public static string DvcChannelName => ProtocolNames.ScanBridge.DvcChannelName;
 
-    public const string AgentPipeName = "ScanBridge.Agent";
+    public static string AgentPipeName => ProtocolNames.ScanBridge.AgentPipeName;
 
     public static string SessionPipeName(string userSid, uint sessionId)
-        => $"ScanBridge.Session.{userSid}.{sessionId}";
+        => ProtocolNames.ScanBridge.SessionPipeName(userSid, sessionId);
 
     public const int HeartbeatIntervalMs = 15_000;
     public const int HeartbeatTimeoutMs = 45_000;

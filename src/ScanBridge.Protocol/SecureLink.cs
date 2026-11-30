@@ -78,12 +78,17 @@ public sealed class SecureLink : Stream
     /// </summary>
     public static (byte[] InitiatorKey, byte[] ResponderKey) DeriveKeys(
         byte[] secret, byte[] initiatorNonce, byte[] responderNonce)
+        => DeriveKeys(secret, initiatorNonce, responderNonce, ProtocolNames.ScanBridge);
+
+    public static (byte[] InitiatorKey, byte[] ResponderKey) DeriveKeys(
+        byte[] secret, byte[] initiatorNonce, byte[] responderNonce, ProtocolNames names)
     {
+        ArgumentNullException.ThrowIfNull(names);
         ArgumentNullException.ThrowIfNull(secret);
         ArgumentNullException.ThrowIfNull(initiatorNonce);
         ArgumentNullException.ThrowIfNull(responderNonce);
 
-        return (Derive("ScanBridge/v1/lan/initiator"), Derive("ScanBridge/v1/lan/responder"));
+        return (Derive(names.LanInitiatorLabel), Derive(names.LanResponderLabel));
 
         byte[] Derive(string label)
         {

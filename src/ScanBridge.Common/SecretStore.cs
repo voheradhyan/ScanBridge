@@ -20,20 +20,20 @@ namespace ScanBridge.Common;
 [SupportedOSPlatform("windows")]
 public static class SecretStore
 {
-    private const string LocalKeyPath = @"Software\ScanBridge";
-    private const string SecretValueName = "Secret";
+    private static readonly ProductSecrets Secrets = new(ProductIdentity.ScanBridge);
+    private static readonly string LocalKeyPath = ProductIdentity.ScanBridge.RegistryKeyPath;
     private const string ClientNameValueName = "ClientName";
 
     public const int KeyLength = 32;
 
     /// <summary>Key for the local-PC hop: tray agent to the plugin hosted in mstsc.exe.</summary>
-    public static byte[] GetOrCreateLocalSecret() => GetOrCreate(LocalKeyPath);
+    public static byte[] GetOrCreateLocalSecret() => Secrets.GetOrCreateLocalSecret();
 
     /// <summary>Key for the server hop: per-session agent to the virtual data source.</summary>
     public static byte[] GetOrCreateSessionSecret(uint sessionId)
-        => GetOrCreate(SessionKeyPath(sessionId));
+        => Secrets.GetOrCreateSessionSecret(sessionId);
 
-    public static string SessionKeyPath(uint sessionId) => $@"{LocalKeyPath}\Session\{sessionId}";
+    public static string SessionKeyPath(uint sessionId) => Secrets.SessionKeyPath(sessionId);
 
     private const string PairingValueName = "PairingKey";
     private const string PairingSeedValueName = "PairingSeed";
@@ -134,42 +134,7 @@ public static class SecretStore
     }
 
     /// <summary>Removes a session's key material. Called when the session ends.</summary>
-    public static void ClearSession(uint sessionId)
-    {
-        try
-        {
-            Registry.CurrentUser.DeleteSubKeyTree(SessionKeyPath(sessionId), throwOnMissingSubKey: false);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // Losing the race with session teardown is not worth failing a shutdown path over.
-        }
-    }
-
-    private static byte[] GetOrCreate(string keyPath, string valueName = SecretValueName)
-    {
-        using RegistryKey key = Registry.CurrentUser.CreateSubKey(keyPath, writable: true)
-            ?? throw new InvalidOperationException($"Cannot open HKCU\\{keyPath}.");
-
-        if (key.GetValue(valueName) is byte[] existing && existing.Length > 0)
-        {
-            try
-            {
-                byte[] plaintext = Dpapi.Unprotect(existing);
-                if (plaintext.Length == KeyLength) return plaintext;
-                CryptographicOperations.ZeroMemory(plaintext);
-            }
-            catch (CryptographicException)
-            {
-                // Written by a different user, or the profile was reset. Replacing it is
-                // correct: a key we cannot decrypt is a key no peer of ours can be using.
-            }
-        }
-
-        byte[] secret = RandomNumberGenerator.GetBytes(KeyLength);
-        key.SetValue(valueName, Dpapi.Protect(secret), RegistryValueKind.Binary);
-        return secret;
-    }
+    public static void ClearSession(uint sessionId) => Secrets.ClearSession(sessionId);
 }
 
 /// <summary>
@@ -182,12 +147,16 @@ public static class SecretStore
 public static class Dpapi
 {
     public static byte[] Protect(ReadOnlySpan<byte> plaintext)
-        => Transform(plaintext, protect: true);
+        => Transform(plaintext, protect: true, ProductIdentity.ScanBridge.DpapiDescription);
+
+    /// <summary>The description is stored in the blob; each product labels its own.</summary>
+    public static byte[] Protect(ReadOnlySpan<byte> plaintext, string description)
+        => Transform(plaintext, protect: true, description);
 
     public static byte[] Unprotect(ReadOnlySpan<byte> ciphertext)
-        => Transform(ciphertext, protect: false);
+        => Transform(ciphertext, protect: false, description: null);
 
-    private static unsafe byte[] Transform(ReadOnlySpan<byte> input, bool protect)
+    private static unsafe byte[] Transform(ReadOnlySpan<byte> input, bool protect, string? description)
     {
         if (input.IsEmpty) return Array.Empty<byte>();
 
@@ -199,7 +168,7 @@ public static class Dpapi
             var inBlob = new Win32.DATA_BLOB { cbData = input.Length, pbData = buffer };
 
             bool ok = protect
-                ? Win32.CryptProtectData(ref inBlob, "ScanBridge", IntPtr.Zero, IntPtr.Zero,
+                ? Win32.CryptProtectData(ref inBlob, description, IntPtr.Zero, IntPtr.Zero,
                                          IntPtr.Zero, Win32.CRYPTPROTECT_UI_FORBIDDEN, out Win32.DATA_BLOB outBlob)
                 : Win32.CryptUnprotectData(ref inBlob, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero,
                                            IntPtr.Zero, Win32.CRYPTPROTECT_UI_FORBIDDEN, out outBlob);

@@ -15,43 +15,19 @@ namespace ScanBridge.Common;
 [SupportedOSPlatform("windows")]
 public static class PluginRegistration
 {
-    private const string AddInsPath = @"Software\Microsoft\Terminal Server Client\Default\AddIns";
-    private const string AddInName = "ScanBridge";
+    private static readonly AddInRegistration Registration = new(ProductIdentity.ScanBridge);
+    private static readonly string AddInName = ProductIdentity.ScanBridge.AddInName;
     private const string PolicyPath = @"Software\Policies\Microsoft\Windows NT\Terminal Services\Client";
 
-    public static string KeyPath => $@"{AddInsPath}\{AddInName}";
+    public static string KeyPath => Registration.KeyPath;
 
-    public static void Register(string pluginDllPath)
-    {
-        if (!File.Exists(pluginDllPath))
-            throw new FileNotFoundException("The DVC plugin DLL was not found.", pluginDllPath);
+    public static void Register(string pluginDllPath) => Registration.Register(pluginDllPath);
 
-        using RegistryKey key = Registry.CurrentUser.CreateSubKey(KeyPath, writable: true)
-            ?? throw new InvalidOperationException($"Cannot create HKCU\\{KeyPath}.");
+    public static void Unregister() => Registration.Unregister();
 
-        key.SetValue("Name", pluginDllPath, RegistryValueKind.String);
-        Log.Logger.Information("Registered the RDP add-in: {Path}", pluginDllPath);
-    }
+    public static bool IsRegistered() => Registration.IsRegistered();
 
-    public static void Unregister()
-    {
-        try
-        {
-            Registry.CurrentUser.DeleteSubKeyTree(KeyPath, throwOnMissingSubKey: false);
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            Log.Logger.Warning(ex, "Could not remove the RDP add-in registration.");
-        }
-    }
-
-    public static bool IsRegistered() => RegisteredPath() is { } path && File.Exists(path);
-
-    public static string? RegisteredPath()
-    {
-        using RegistryKey? key = Registry.CurrentUser.OpenSubKey(KeyPath);
-        return key?.GetValue("Name") as string;
-    }
+    public static string? RegisteredPath() => Registration.RegisteredPath();
 
     /// <summary>
     /// Checks the group policy that can stop mstsc.exe loading add-ins at all.
