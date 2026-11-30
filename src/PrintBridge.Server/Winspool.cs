@@ -15,7 +15,6 @@ internal static class Winspool
     public const uint JOB_CONTROL_DELETE = 5;
     public const uint PRINTER_ACCESS_USE = 0x00000008;
     public const uint PRINTER_ACCESS_ADMINISTER = 0x00000004;
-    public const uint DM_COPIES = 0x00000100;
 
     private const int ErrorInsufficientBuffer = 122;
 
@@ -164,20 +163,17 @@ internal static class Winspool
     }
 
 
-    /// <summary>
-    /// dmCopies out of a DEVMODEW without declaring the whole structure: it sits at byte 86
-    /// (32 WCHAR name, four WORDs, dmFields, then five WORDs of the print union) and is valid
-    /// only when the DM_COPIES bit of dmFields (byte 72) is set.
-    /// </summary>
+    /// <summary>Copies the first bytes of a DEVMODEW (enough to hold dmCopies) and lets <see cref="DevModeCopies"/> judge them.</summary>
     private static int ReadCopies(IntPtr devMode)
     {
         if (devMode == IntPtr.Zero) return 1;
 
-        uint fields = (uint)Marshal.ReadInt32(devMode, 72);
-        if ((fields & DM_COPIES) == 0) return 1;
-
-        int copies = Marshal.ReadInt16(devMode, 86);
-        return copies < 1 ? 1 : copies;
+        // dmSize is read first so no more is copied than the structure says it has.
+        int declared = (ushort)Marshal.ReadInt16(devMode, 68);
+        var bytes = new byte[Math.Min(declared, 128)];
+        if (bytes.Length < 88) return 1;
+        Marshal.Copy(devMode, bytes, 0, bytes.Length);
+        return DevModeCopies.Read(bytes);
     }
 
     /// <summary>Sets the job's pStatus text (level 1) and then deletes the job.</summary>

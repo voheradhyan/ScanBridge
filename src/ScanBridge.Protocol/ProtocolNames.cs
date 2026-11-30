@@ -29,14 +29,6 @@ public sealed record ProtocolNames
 
     public static ProtocolNames PrintBridge { get; } = For("PrintBridge");
 
-    /// <summary>
-    /// The names used by code that has not been told which product it serves. Defaults to
-    /// ScanBridge, which is what every pre-existing call site means. Product code that must
-    /// name its own product should be handed a <see cref="ProtocolNames"/> instead of
-    /// reading this.
-    /// </summary>
-    public static ProtocolNames Current { get; set; } = ScanBridge;
-
     private static ProtocolNames For(string product) => new()
     {
         Product = product,

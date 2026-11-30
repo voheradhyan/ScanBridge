@@ -110,6 +110,16 @@ public static class ClientInstallPlan
         return steps;
     }
 
+    /// <summary>
+    /// The folder an uninstall should remove: where Windows says the client is installed (a <c>--to</c> or
+    /// folder-picker install lives elsewhere than the default), but only if that folder really holds this
+    /// program. A registry value that points at some other folder is never deleted from; the default is used.
+    /// </summary>
+    /// <param name="registered">The InstallLocation from the Apps &amp; Features entry, or null.</param>
+    /// <param name="holdsOurProgram">True if the folder contains the client executable (current or legacy name).</param>
+    public static string UninstallDirectory(string? registered, string defaultDirectory, Func<string, bool> holdsOurProgram) =>
+        !string.IsNullOrWhiteSpace(registered) && holdsOurProgram(registered) ? registered : defaultDirectory;
+
     /// <summary>Removes both add-ins, the Run key, the shortcuts and the program folder. User settings and secrets are not named.</summary>
     public static IReadOnlyList<InstallStep> ForUninstall(string installDirectory, string? legacyInstallDirectory)
     {

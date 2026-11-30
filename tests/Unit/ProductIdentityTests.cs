@@ -54,9 +54,6 @@ public sealed class ProductIdentityTests
     }
 
     [Fact]
-    public void Current_defaults_to_ScanBridge() => Assert.Same(ProtocolNames.ScanBridge, ProtocolNames.Current);
-
-    [Fact]
     public void Statics_delegate_to_ScanBridge()
     {
         Assert.Equal(ProtocolNames.ScanBridge.DvcChannelName, Wire.DvcChannelName);

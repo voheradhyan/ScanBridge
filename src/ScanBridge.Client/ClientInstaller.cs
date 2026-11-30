@@ -159,7 +159,12 @@ public static class ClientInstaller
         StopRunningCopy();
 
         var run = new StepRunner(RunningDirectory(), desktopDescription: string.Empty);
-        foreach (InstallStep step in ClientInstallPlan.ForUninstall(DefaultDirectory, LegacyDirectory))
+        // Where it was actually installed (a --to or folder-picker install is not in the default folder),
+        // provided that folder holds this program: a registry value is not a licence to delete a folder.
+        string directory = ClientInstallPlan.UninstallDirectory(InstalledDirectory(), DefaultDirectory,
+            d => File.Exists(Path.Combine(d, ClientInstallPlan.ProgramFileName))
+                 || File.Exists(Path.Combine(d, "ScanBridge.Client.exe")));
+        foreach (InstallStep step in ClientInstallPlan.ForUninstall(directory, LegacyDirectory))
             run.Execute(step);
 
         Console.WriteLine(run.Problems == 0 ? "\nRemoved." : "\nRemoved, with the problems noted above.");

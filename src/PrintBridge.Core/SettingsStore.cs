@@ -31,7 +31,7 @@ public static class SettingsStore
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
             // A corrupt or unreadable file must not stop printing working.
-            Log.Logger.Warning(ex, "Could not read {Path}; using defaults.", path);
+            PrintLog.Logger.Warning(ex, "Could not read {Path}; using defaults.", path);
             return new PrintBridgeConfig();
         }
     }

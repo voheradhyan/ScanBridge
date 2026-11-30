@@ -121,4 +121,23 @@ public sealed class ClientInstallerPlanTests
             s is UnregisterAddIn or RemoveRunKey or RemoveShortcuts or RemoveUninstallEntry or DeleteDirectory,
             $"unexpected uninstall step {s}"));
     }
+
+    [Fact]
+    public void Uninstall_removes_the_folder_the_install_registered_when_it_holds_the_program()
+    {
+        string chosen = @"D:\Apps\RemoteBridge";
+
+        Assert.Equal(chosen, ClientInstallPlan.UninstallDirectory(chosen, @"C:\Default", _ => true));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void Uninstall_falls_back_to_the_default_folder_when_nothing_is_registered(string? registered) =>
+        Assert.Equal(@"C:\Default", ClientInstallPlan.UninstallDirectory(registered, @"C:\Default", _ => true));
+
+    [Fact]
+    public void Uninstall_never_deletes_a_registered_folder_that_does_not_hold_the_program() =>
+        Assert.Equal(@"C:\Default", ClientInstallPlan.UninstallDirectory(@"D:\Documents", @"C:\Default", _ => false));
 }
