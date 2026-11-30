@@ -221,7 +221,7 @@ Write-Host "    build\engines\PrintBridge-Server.exe  ($printEngineSize MB)"
 # ----------------------------------------------------------------------- managed
 
 Write-Step "Restoring and building the solution"
-& dotnet build (Join-Path $repoRoot 'ScanBridge.sln') -c $Configuration --nologo -v minimal
+& dotnet build (Join-Path $repoRoot 'RemoteBridge.sln') -c $Configuration --nologo -v minimal
 Invoke-Checked "Solution build"
 
 if (-not $SkipTests) {

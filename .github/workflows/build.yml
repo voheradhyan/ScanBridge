@@ -55,10 +55,10 @@ jobs:
           dotnet-version: "8.0.x"
 
       - name: Restore
-        run: dotnet restore ScanBridge.sln
+        run: dotnet restore RemoteBridge.sln
 
       - name: Build solution (Release, warnings as errors)
-        run: dotnet build ScanBridge.sln -c Release --no-restore
+        run: dotnet build RemoteBridge.sln -c Release --no-restore
 
       - name: Run unit tests
         run: >
@@ -72,7 +72,7 @@ jobs:
 
       - name: Build the TWAIN constant checker
         # No --no-restore here, unlike every other managed step. ConstantCheck is deliberately
-        # not a member of ScanBridge.sln — it is a build gate, not a component, and nothing
+        # not a member of RemoteBridge.sln — it is a build gate, not a component, and nothing
         # ships it — so the solution restore above does not reach it, and it has a
         # PackageReference of its own (System.Reflection.MetadataLoadContext). Building it
         # with --no-restore fails with NETSDK1004, "Assets file ... project.assets.json not

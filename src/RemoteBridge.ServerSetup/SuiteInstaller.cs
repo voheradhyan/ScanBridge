@@ -12,13 +12,6 @@ internal static class SuiteInstaller
 {
     private const string ScanUninstallKey = "ScanBridge Server";
 
-    /// <summary>Services each engine registers; their presence is what "installed" means here.</summary>
-    private static readonly Dictionary<string, string> ServiceOf = new(StringComparer.OrdinalIgnoreCase)
-    {
-        [SuiteSetupPlan.ScanEngine] = "ScanBridge",
-        [SuiteSetupPlan.PrintEngine] = "PrintBridge",
-    };
-
     public static int Run(bool scan, bool print, bool uninstall)
     {
         IReadOnlyList<(string Exe, string Args)> steps = SuiteSetupPlan.For(scan, print, uninstall);
@@ -44,12 +37,11 @@ internal static class SuiteInstaller
 
             foreach ((string exe, string args) in steps)
             {
-                if (uninstall && !IsInstalled(exe))
-                {
-                    Console.WriteLine($"{exe}: not installed, nothing to remove.");
-                    continue;
-                }
-
+                // An uninstall always runs the engine's own --uninstall, even when no service key
+                // exists. Engine uninstalls are idempotent, so on a clean machine this is a no-op,
+                // and on a half-finished install (files, ARP entry, printer or port left behind
+                // by a failed setup) it is the only thing that cleans up. Guessing "installed"
+                // from one marker is what would have skipped that.
                 Console.WriteLine($"==> {exe} {args}");
                 string path = Path.Combine(work.FullName, exe);
                 Engines.Extract(exe, path);
@@ -80,17 +72,30 @@ internal static class SuiteInstaller
         return result;
     }
 
+    /// <summary>Install folder of whichever product is present: ScanBridge's ARP entry, else the PrintBridge service.</summary>
     public static string? ExistingInstall()
     {
         string? scan = AddRemovePrograms.InstalledLocation(ScanUninstallKey, machineWide: true);
         if (scan is not null) return scan;
 
+        string? image = PrintServiceImage();
+        return image is null ? null : Path.GetDirectoryName(image);
+    }
+
+    /// <summary>
+    /// Version of whichever product is present. A Printing-only install has no ScanBridge ARP entry,
+    /// so its version comes from the service executable; null still reads as "an earlier version".
+    /// </summary>
+    public static string? ExistingVersion()
+    {
+        string? scan = AddRemovePrograms.InstalledVersion(ScanUninstallKey, machineWide: true);
+        if (scan is not null) return scan;
+
+        string? image = PrintServiceImage();
+        if (image is null) return null;
         try
         {
-            using RegistryKey? key = Registry.LocalMachine.OpenSubKey(
-                @"SYSTEM\CurrentControlSet\Services\PrintBridge");
-            string? image = (key?.GetValue("ImagePath") as string)?.Trim().Trim('"');
-            return string.IsNullOrEmpty(image) ? null : Path.GetDirectoryName(image);
+            return FileVersionInfo.GetVersionInfo(image).ProductVersion;
         }
         catch (Exception)
         {
@@ -98,20 +103,18 @@ internal static class SuiteInstaller
         }
     }
 
-    public static string? ExistingVersion() =>
-        AddRemovePrograms.InstalledVersion(ScanUninstallKey, machineWide: true);
-
-    private static bool IsInstalled(string exe)
+    private static string? PrintServiceImage()
     {
         try
         {
             using RegistryKey? key = Registry.LocalMachine.OpenSubKey(
-                $@"SYSTEM\CurrentControlSet\Services\{ServiceOf[exe]}");
-            return key is not null;
+                @"SYSTEM\CurrentControlSet\Services\PrintBridge");
+            string? image = (key?.GetValue("ImagePath") as string)?.Trim().Trim('"');
+            return string.IsNullOrEmpty(image) ? null : image;
         }
         catch (Exception)
         {
-            return false;
+            return null;
         }
     }
 

@@ -27,7 +27,7 @@
 - Recent jobs: the last **20**, kept in memory only.
 - Protocol/session code on the PC (`PrintBridge.Core`) must not reference WPF or `System.Printing`.
 - No document content is ever logged. Sizes, page counts and job ids are logged.
-- **Local build/test (Linux container, .NET 8 SDK installed):** `dotnet build RemoteBridge.sln -c Release -p:EnableWindowsTargeting=true` (before Task 14 the solution is `ScanBridge.sln`), and `dotnet test tests/Unit/ScanBridge.Tests.Unit.csproj -c Release -p:EnableWindowsTargeting=true --filter "FullyQualifiedName~<YourTests>"`. 22 pre-existing tests need Win32 and fail on Linux; that is the known baseline. New tests that need Windows (WPF, `System.Printing`, named pipes, registry) must carry `[Trait("Platform","Windows")]` and are verified in CI only.
+- **Local build/test (Linux container, .NET 8 SDK installed):** `dotnet build RemoteBridge.sln -c Release -p:EnableWindowsTargeting=true`, and `dotnet test tests/Unit/ScanBridge.Tests.Unit.csproj -c Release -p:EnableWindowsTargeting=true --filter "FullyQualifiedName~<YourTests>"`. 22 pre-existing tests need Win32 and fail on Linux; that is the known baseline. New tests that need Windows (WPF, `System.Printing`, named pipes, registry) must carry `[Trait("Platform","Windows")]` and are verified in CI only.
 - **CI on Windows:** the controller dispatches `.github/workflows/build.yml` on the branch; implementers do not.
 - **Identity is passed, never process-global** (spec §9): one PC process hosts both products. Existing ScanBridge code keeps its statics, unchanged in value. PrintBridge code receives `ProductIdentity.PrintBridge` explicitly.
 - **No third-party product or company names** in code, comments, docs or UI (spec §9). Only Microsoft/Windows technology names and test host apps (NAPS2, Acrobat).
@@ -64,7 +64,7 @@ native/PrintBridge.PortMon/                     NEW  ONLY if the Task 7 spike ch
 
 tests/Unit/PrintBridge/*.cs                     NEW  tests, same project (add ProjectReferences)
 Directory.Build.props                           MODIFY <Product> overridable per project
-installer/Build-All.ps1, .github/workflows/build.yml, ScanBridge.sln   MODIFY build and ship both products
+installer/Build-All.ps1, .github/workflows/build.yml, RemoteBridge.sln   MODIFY build and ship both products
 docs/printbridge/*.md, installer/PB-*.bat       NEW  docs + support scripts
 ```
 
@@ -360,7 +360,7 @@ Run: `dotnet test tests\Unit\ScanBridge.Tests.Unit.csproj --filter ProductIdenti
 
 **Files:**
 - Create: `src/RemoteBridge.ServerSetup/` (`AssemblyName=RemoteBridge-Server`, admin manifest, reuses `ScanBridge.Setup` window components): embeds `ScanBridge-Server.exe` and `PrintBridge-Server.exe`, setup window with Scanning/Printing checkboxes (both on), runs each engine's own `--install` / `--uninstall`; CLI `--install [--scan] [--print]`, `--uninstall`, `--help`. Pure `SuiteSetupPlan.For(bool scan, bool print, bool uninstall) -> IReadOnlyList<(string Exe, string Args)>` with tests `Default_installs_both`, `Scan_only_never_touches_print`, `Uninstall_runs_both_uninstalls`.
-- Modify: `ScanBridge.sln` (add the new projects), `tests/Unit/ScanBridge.Tests.Unit.csproj` (references to `PrintBridge.Core`, `PrintBridge.Printing`, `PrintBridge.Server`, `PrintBridge.SessionAgent`, `PrintBridge.Client`), `installer/Build-All.ps1`, `.github/workflows/build.yml`
+- Modify: `RemoteBridge.sln` (add the new projects), `tests/Unit/ScanBridge.Tests.Unit.csproj` (references to `PrintBridge.Core`, `PrintBridge.Printing`, `PrintBridge.Server`, `PrintBridge.SessionAgent`, `PrintBridge.Client`), `installer/Build-All.ps1`, `.github/workflows/build.yml`
 
 - [ ] **Step 1:** Extend `Build-All.ps1`: publish `ScanBridge-Server.exe` and `PrintBridge-Server.exe` as before/new, then `RemoteBridge-Server.exe` embedding both; publish `RemoteBridge-Client.exe` embedding both bitnesses of `ScanBridge.DvcPlugin.dll` and `PrintBridge.DvcPlugin.dll` (plus everything the ScanBridge client already embeds). `build\dist\` ships exactly `RemoteBridge-Server.exe` and `RemoteBridge-Client.exe`.
 - [ ] **Step 2:** Add a CI step: `build\dist` contains exactly the two suite executables, and `RemoteBridge-Client.exe --extract <tmp>` lists all four plugin DLLs. Make sure the workflow keeps `workflow_dispatch`.
@@ -388,7 +388,7 @@ Run: `dotnet test tests\Unit\ScanBridge.Tests.Unit.csproj --filter ProductIdenti
 ### Task 14: Suite branding — rename umbrella, remove third-party names, logo
 
 **Files:**
-- Rename: `ScanBridge.sln` → `RemoteBridge.sln` (update `build.yml`, `Build-All.ps1`, docs that reference it)
+- Rename: the solution file to `RemoteBridge.sln` (update `build.yml`, `Build-All.ps1`, docs that reference it)
 - Create: `assets/remotebridge.svg` (suite mark), `assets/remotebridge.ico` (16/24/32/48/64/256, generated from the SVG with a script under `installer/tools/`), product marks `assets/scanbridge.svg` (exists; restyle to match) and `assets/printbridge.svg`
 - Modify: every file reported by `NoThirdPartyNamesTest` (the banned-name list lives only in that test)
 

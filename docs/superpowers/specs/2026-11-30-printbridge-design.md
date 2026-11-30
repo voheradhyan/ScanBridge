@@ -320,5 +320,5 @@ and added branding work. These decisions are the owner's:
   frontend-design skill), with no emoji. Icons come from Windows' built-in Fluent icon font
   (`Segoe Fluent Icons`, falling back to `Segoe MDL2 Assets` on Windows 10). A RemoteBridge
   Suite logo SVG/ICO set is added. The README becomes a product-style page.
-- **Repository** renamed on GitHub to `RemoteBridge-Suite` at the end. `ScanBridge.sln` becomes
+- **Repository** renamed on GitHub to `RemoteBridge-Suite` at the end. The solution file becomes
   `RemoteBridge.sln`.

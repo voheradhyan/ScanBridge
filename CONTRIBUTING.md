@@ -18,7 +18,7 @@ does the following, in this order, and stops at the first failure:
 
 1. **TWAIN constant check** (`installer\ConstantCheck`) — before anything else compiles.
 2. **Native build**, both bitnesses — the virtual TWAIN Data Source and the RDP DVC plugin.
-3. **Managed build** — `ScanBridge.sln`.
+3. **Managed build** — `RemoteBridge.sln`.
 4. **Unit tests** — protocol, validation, CRC, auth, flow control, the LAN handshake.
 5. **Native transport tests** (`pipetest.exe`, both bitnesses).
 6. **Packing** — the two engines (`ScanBridge-Server.exe`, `PrintBridge-Server.exe`) into

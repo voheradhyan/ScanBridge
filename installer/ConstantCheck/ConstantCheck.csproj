@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Deliberately outside ScanBridge.sln: this is a build gate, not a component, and
+  <!-- Deliberately outside RemoteBridge.sln: this is a build gate, not a component, and
        nothing ships it. Build-All.ps1 builds it, then invokes the compiled DLL directly. -->
 
   <PropertyGroup>

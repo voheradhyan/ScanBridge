@@ -32,7 +32,7 @@ Double-click **`SELF-TEST.bat`**, or run it by hand — the session agent is a r
 server executable, not its own file:
 
 ```bash
-ScanBridge-Server.exe --session-agent --loopback
+ScanBridge.Server.exe --session-agent --loopback
 ```
 
 then, in another window:
