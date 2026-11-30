@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The PC's printing layer: PrintTicket mapping, the local printer catalog and XPS printing.
+       WPF (System.Printing, ReachFramework) lives here and nowhere in PrintBridge.Core. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AssemblyName>PrintBridge.Printing</AssemblyName>
+    <RootNamespace>PrintBridge.Printing</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PrintBridge.Core\PrintBridge.Core.csproj" />
+  </ItemGroup>
+
+</Project>
