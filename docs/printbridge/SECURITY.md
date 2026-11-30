@@ -42,8 +42,9 @@ as any print does.
 1. The spooler gives the service the bytes through a Local Port that is a named pipe. The pipe's
    ACL allows only SYSTEM and Administrators, and rejects remote clients.
 2. The service asks the spooler which job is currently printing on the PrintBridge printer. If
-   there is not exactly one, it **fails closed**: the bytes are discarded, the buffer file is
-   deleted, an event-log entry is written, and the job is failed if one can be named.
+   there is not exactly one, it **fails closed**: no buffer file is ever written, the bytes are
+   discarded as they arrive, an event-log entry is written, and the job is failed if one can be
+   named.
 3. The job's owner is the one logged-on user whose name matches the job's user name. The match is
    made against users currently signed in to the server, not through a general account lookup,
    which could reach a different account with the same name. Zero or several matching accounts
@@ -58,11 +59,11 @@ another user's PC.
 
 ## The wire
 
-The transport is the Remote Desktop virtual channel `PrintBridge`, inside the user's existing
+The transport is the user's own Remote Desktop channel, `PrintBridge`, inside their existing
 Remote Desktop session and its encryption. Frames are at most 32 KiB and flow-controlled by credit
-from the PC, so a large job cannot flood the connection. PrintBridge has its own pairing key and
-code, separate from ScanBridge's; pairing one product never pairs the other. This version has no
-separate network path, so there is no extra listening port.
+from the PC, so a large job cannot flood the connection. **Version 1 has no pairing and no network
+path:** there is no key or code to exchange and no extra listening port. A job can only travel down
+the channel of the session it belongs to.
 
 ## Processes and rights
 

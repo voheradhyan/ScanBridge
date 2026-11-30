@@ -23,6 +23,18 @@ color 0B
 set "HERE=%~dp0"
 set "CLIENT=%HERE%RemoteBridge-Client.exe"
 
+REM Checked first: no point walking the person through steps if the program is not here.
+if not exist "!CLIENT!" (
+    echo   RemoteBridge-Client.exe was not found next to this file:
+    echo     !CLIENT!
+    echo.
+    echo   Run this from the folder that holds RemoteBridge-Client.exe.
+    echo.
+    pause
+    exit /b 1
+)
+
+
 echo.
 echo   ============================================
 echo     PRINTBRIDGE - SELF TEST
@@ -75,26 +87,16 @@ if not defined PRINTER (
     pause
     exit /b 1
 )
-echo         will print on: %PRINTER%
+echo         will print on: !PRINTER!
 
 REM -------------------------------------------------- 3. print the test page
 echo.
 echo   [3/3] Printing the test page...
 echo.
 
-if not exist "%CLIENT%" (
-    echo   RemoteBridge-Client.exe was not found next to this file:
-    echo     %CLIENT%
-    echo.
-    echo   Run this from the folder that holds RemoteBridge-Client.exe.
-    echo.
-    pause
-    exit /b 1
-)
-
 REM The client prints the page through the running tray app and returns when the printer
 REM has accepted it. Exit code 0 means accepted by the printer's queue, not that paper is out.
-"%CLIENT%" --print-test-page
+"!CLIENT!" --print-test-page
 set "RESULT=%errorlevel%"
 
 echo.
@@ -104,7 +106,7 @@ if "%RESULT%"=="0" (
     echo   ============================================
     echo.
     echo   The test page was handed to:
-    echo     %PRINTER%
+    echo     !PRINTER!
     echo.
     echo   Check the printer. If the page comes out, printing on this PC is
     echo   working, and any remaining problem is the server or the RDP

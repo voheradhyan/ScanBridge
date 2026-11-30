@@ -170,7 +170,7 @@ if (-not $svc) {
 }
 
 # The service serves the spool pipe. If it is not there, the spooler cannot open the port.
-$pipePresent = Test-Path '\\.\pipe\PrintBridge.Spool'
+$pipePresent = [IO.Directory]::GetFiles('\\.\pipe\') -contains '\\.\pipe\PrintBridge.Spool'
 if ($pipePresent) {
     Write-Ok "Spool pipe" "\\.\pipe\PrintBridge.Spool is being served"
 } elseif ($svc -and $svc.Status -eq 'Running') {

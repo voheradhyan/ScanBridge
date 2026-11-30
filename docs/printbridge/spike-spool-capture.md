@@ -54,9 +54,13 @@ records what the spooler says about each job as it prints.
 
    ```powershell
    $pipe = 'PrintBridge.Spool'
+   $next = $null
    while ($true) {
-       $s = New-Object System.IO.Pipes.NamedPipeServerStream($pipe, 'In', 4, 'Byte')
+       $s = $next
+       if (-not $s) { $s = New-Object System.IO.Pipes.NamedPipeServerStream($pipe, 'In', 4, 'Byte') }
        $s.WaitForConnection()
+       # Make the next instance now, before draining, so the spooler never finds the pipe missing.
+       $next = New-Object System.IO.Pipes.NamedPipeServerStream($pipe, 'In', 4, 'Byte')
        $jobs = Get-PrintJob -PrinterName PrintBridge |
            Where-Object { $_.JobStatus -match 'Printing' }
        foreach ($j in $jobs) {
@@ -107,7 +111,7 @@ Run `Start-Service PrintBridge` if it is not running. From now on the real code 
 
 ### B1. One user, one job
 
-Sign in as account 1 over `mstsc.exe` with the PC component installed and paired. Print a Word
+Sign in as account 1 over `mstsc.exe` with the PC component installed. Print a Word
 document to **PrintBridge**. It should come out on that PC's printer.
 
 Do this once for **each account kind** you use: local, domain, Entra. Record pass or fail for each.

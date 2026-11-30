@@ -65,15 +65,10 @@ sign-in. An existing ScanBridge client install is migrated in place and keeps it
 **Close and reopen `mstsc.exe` after installing.** The add-in loads when a Remote Desktop
 connection starts, so a connection that was already open will not have it.
 
-## 3. Pair the PC with the server
+## 3. Choose the printer on the PC
 
-PrintBridge has its own pairing key and code, separate from ScanBridge's, so pairing one never
-pairs the other. Use the **Print** tab of the tray app. Transport is the Remote Desktop virtual
-channel; there is no network fallback in this version.
-
-## 4. Choose the printer on the PC
-
-Open the tray app, **Print** tab.
+Open the tray app, **Print** tab. There is nothing to pair: the transport is the user's own Remote
+Desktop connection.
 
 - **No printer chosen:** jobs go to the PC's Windows default printer, using that printer's own
   defaults. Nothing to configure for the common case.
@@ -91,7 +86,7 @@ orientation are kept unless an override is set on the PC.
 **Print test page** in the tray prints a page through exactly the path a real job takes. The
 tray also lists the last 20 jobs (kept in memory only) with their result.
 
-## 5. Check it end to end
+## 4. Check it end to end
 
 1. Connect with `mstsc.exe`.
 2. In Word (or anything), print to **PrintBridge**.
