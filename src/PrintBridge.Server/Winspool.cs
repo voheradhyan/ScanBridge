@@ -1,0 +1,199 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+
+namespace PrintBridge.Server;
+
+/// <summary>
+/// The few winspool.drv calls the server needs, kept apart so the rest of the pipeline stays
+/// testable without a spooler. Windows only; not unit-tested.
+/// </summary>
+[SupportedOSPlatform("windows")]
+internal static class Winspool
+{
+    public const uint JOB_STATUS_PRINTING = 0x00000010;
+    public const uint JOB_CONTROL_DELETE = 5;
+    public const uint PRINTER_ACCESS_USE = 0x00000008;
+    public const uint PRINTER_ACCESS_ADMINISTER = 0x00000004;
+    public const uint DM_COPIES = 0x00000100;
+
+    private const int ErrorInsufficientBuffer = 122;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SYSTEMTIME
+    {
+        public ushort wYear, wMonth, wDayOfWeek, wDay, wHour, wMinute, wSecond, wMilliseconds;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct JOB_INFO_2
+    {
+        public uint JobId;
+        public IntPtr pPrinterName;
+        public IntPtr pMachineName;
+        public IntPtr pUserName;
+        public IntPtr pDocument;
+        public IntPtr pNotifyName;
+        public IntPtr pDatatype;
+        public IntPtr pPrintProcessor;
+        public IntPtr pParameters;
+        public IntPtr pDriverName;
+        public IntPtr pDevMode;
+        public IntPtr pStatus;
+        public IntPtr pSecurityDescriptor;
+        public uint Status;
+        public uint Priority;
+        public uint Position;
+        public uint StartTime;
+        public uint UntilTime;
+        public uint TotalPages;
+        public uint Size;
+        public SYSTEMTIME Submitted;
+        public uint Time;
+        public uint PagesPrinted;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct JOB_INFO_1
+    {
+        public uint JobId;
+        public IntPtr pPrinterName;
+        public IntPtr pMachineName;
+        public IntPtr pUserName;
+        public IntPtr pDocument;
+        public IntPtr pDatatype;
+        public IntPtr pStatus;
+        public uint Status;
+        public uint Priority;
+        public uint Position;
+        public uint TotalPages;
+        public uint PagesPrinted;
+        public SYSTEMTIME Submitted;
+    }
+
+    /// <summary>What the pipeline needs from a JOB_INFO_2, with the strings already copied out.</summary>
+    public sealed record JobSnapshot(uint JobId, string UserName, string Document, uint Status, int Copies);
+
+    [DllImport("winspool.drv", EntryPoint = "OpenPrinterW", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool OpenPrinter(string pPrinterName, out IntPtr phPrinter, ref PRINTER_DEFAULTS pDefault);
+
+    [DllImport("winspool.drv", SetLastError = true)]
+    private static extern bool ClosePrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.drv", EntryPoint = "EnumJobsW", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool EnumJobs(IntPtr hPrinter, uint firstJob, uint noJobs, uint level,
+        IntPtr pJob, uint cbBuf, out uint pcbNeeded, out uint pcReturned);
+
+    [DllImport("winspool.drv", EntryPoint = "GetJobW", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool GetJob(IntPtr hPrinter, uint jobId, uint level, IntPtr pJob, uint cbBuf, out uint pcbNeeded);
+
+    [DllImport("winspool.drv", EntryPoint = "SetJobW", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool SetJob(IntPtr hPrinter, uint jobId, uint level, IntPtr pJob, uint command);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PRINTER_DEFAULTS
+    {
+        public IntPtr pDatatype;
+        public IntPtr pDevMode;
+        public uint DesiredAccess;
+    }
+
+    /// <summary>Opens a printer; the caller closes it with <see cref="Close"/>.</summary>
+    public static IntPtr Open(string printerName, uint access)
+    {
+        var defaults = new PRINTER_DEFAULTS { DesiredAccess = access };
+        if (!OpenPrinter(printerName, out IntPtr handle, ref defaults))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), $"OpenPrinter({printerName})");
+        return handle;
+    }
+
+    public static void Close(IntPtr handle) => ClosePrinter(handle);
+
+    /// <summary>All jobs currently queued on the printer (JOB_INFO_2).</summary>
+    public static List<JobSnapshot> EnumJobsLevel2(IntPtr printer)
+    {
+        EnumJobs(printer, 0, uint.MaxValue, 2, IntPtr.Zero, 0, out uint needed, out _);
+        if (needed == 0) return new List<JobSnapshot>();
+
+        IntPtr buffer = Marshal.AllocHGlobal((int)needed);
+        try
+        {
+            if (!EnumJobs(printer, 0, uint.MaxValue, 2, buffer, needed, out _, out uint returned))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "EnumJobs");
+
+            var jobs = new List<JobSnapshot>((int)returned);
+            int stride = Marshal.SizeOf<JOB_INFO_2>();
+            for (int i = 0; i < returned; i++)
+            {
+                var info = Marshal.PtrToStructure<JOB_INFO_2>(buffer + i * stride);
+                jobs.Add(new JobSnapshot(
+                    info.JobId,
+                    Marshal.PtrToStringUni(info.pUserName) ?? "",
+                    Marshal.PtrToStringUni(info.pDocument) ?? "",
+                    info.Status,
+                    ReadCopies(info.pDevMode)));
+            }
+
+            return jobs;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    /// <summary>
+    /// dmCopies out of a DEVMODEW without declaring the whole structure: it sits at byte 86
+    /// (32 WCHAR name, four WORDs, dmFields, then five WORDs of the print union) and is valid
+    /// only when the DM_COPIES bit of dmFields (byte 72) is set.
+    /// </summary>
+    private static int ReadCopies(IntPtr devMode)
+    {
+        if (devMode == IntPtr.Zero) return 1;
+
+        uint fields = (uint)Marshal.ReadInt32(devMode, 72);
+        if ((fields & DM_COPIES) == 0) return 1;
+
+        int copies = Marshal.ReadInt16(devMode, 86);
+        return copies < 1 ? 1 : copies;
+    }
+
+    /// <summary>Sets the job's pStatus text (level 1) and then deletes the job.</summary>
+    public static void SetStatusAndDelete(IntPtr printer, uint jobId, string statusText)
+    {
+        GetJob(printer, jobId, 1, IntPtr.Zero, 0, out uint needed);
+        if (needed != 0)
+        {
+            IntPtr buffer = Marshal.AllocHGlobal((int)needed);
+            IntPtr text = Marshal.StringToHGlobalUni(statusText);
+            try
+            {
+                if (GetJob(printer, jobId, 1, buffer, needed, out _))
+                {
+                    var info = Marshal.PtrToStructure<JOB_INFO_1>(buffer);
+                    info.pStatus = text;
+                    Marshal.StructureToPtr(info, buffer, fDeleteOld: false);
+                    // Best effort: the text is a courtesy, deleting the job is not.
+                    SetJob(printer, jobId, 1, buffer, 0);
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(text);
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+
+        Delete(printer, jobId);
+    }
+
+    public static void Delete(IntPtr printer, uint jobId)
+    {
+        if (!SetJob(printer, jobId, 0, IntPtr.Zero, JOB_CONTROL_DELETE))
+        {
+            int error = Marshal.GetLastWin32Error();
+            // 87 (invalid parameter) is what a job the spooler already retired looks like.
+            if (error != 87) throw new Win32Exception(error, $"SetJob(delete {jobId})");
+        }
+    }
+}

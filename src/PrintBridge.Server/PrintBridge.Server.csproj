@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The server side of print forwarding: capture from the spooler, buffer, route, queue.
+       A class library for now; the service host that turns it into PrintBridge-Server.exe is a
+       later task. No WPF: this runs as a service. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>PrintBridge.Server</AssemblyName>
+    <RootNamespace>PrintBridge.Server</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ScanBridge.Protocol\ScanBridge.Protocol.csproj" />
+    <ProjectReference Include="..\ScanBridge.Common\ScanBridge.Common.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -128,4 +128,21 @@ public sealed class SecureDirectoryTests
         // "C:\Program FilesEvil" a Program Files directory and skip the warning.
         Assert.Equal(expected, SecureDirectory.IsUnderProgramFiles(path));
     }
+
+    [Fact]
+    public void TheSystemOnlyPolicyGrantsUsersNothing()
+    {
+        // The print job buffer holds other people's documents; unlike the install directory,
+        // Users must not even read it.
+        List<FileSystemAccessRule> rules = SecureDirectory.SystemOnlyPolicy()
+            .GetAccessRules(includeExplicit: true, includeInherited: false, typeof(SecurityIdentifier))
+            .Cast<FileSystemAccessRule>()
+            .ToList();
+
+        Assert.Equal(2, rules.Count);
+        Assert.All(rules, r => Assert.Equal(AccessControlType.Allow, r.AccessControlType));
+        Assert.Contains(rules, r => r.IdentityReference.Equals(System));
+        Assert.Contains(rules, r => r.IdentityReference.Equals(Administrators));
+        Assert.DoesNotContain(rules, r => r.IdentityReference.Equals(Users));
+    }
 }
