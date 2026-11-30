@@ -30,7 +30,7 @@ public partial class SetupWindow : Window
         InitializeComponent();
         ThemeManager.Apply(Resources); // dark tokens when Windows apps are in dark mode
 
-        Title = $"{plan.ProductName} Setup";
+        Title = $"RemoteBridge Suite - {plan.ProductName} Setup";
         TitleText.Text = plan.ProductName;
         VersionText.Text = AddRemovePrograms.Version;
         SummaryText.Text = plan.Summary;

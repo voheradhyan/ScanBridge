@@ -51,12 +51,16 @@
     <Border x:Name="ExistingBanner" Background="{DynamicResource Rb.SurfaceAlt}"
             BorderBrush="{DynamicResource Rb.Line}" BorderThickness="0,0,0,1"
             Padding="24,12" Visibility="Collapsed">
-      <StackPanel Orientation="Horizontal">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
         <TextBlock Style="{StaticResource Rb.Icon}" Text="{StaticResource Glyph.Info}"
                    Foreground="{DynamicResource Rb.Accent}" Margin="0,2,12,0" VerticalAlignment="Top"/>
-        <TextBlock x:Name="ExistingText" TextWrapping="Wrap" Width="490"
+        <TextBlock Grid.Column="1" x:Name="ExistingText" TextWrapping="Wrap"
                    Foreground="{DynamicResource Rb.Ink}"/>
-      </StackPanel>
+      </Grid>
     </Border>
 
     <!-- Choices -->

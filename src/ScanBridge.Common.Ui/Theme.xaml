@@ -135,7 +135,7 @@
     <Setter Property="Padding" Value="8,7"/>
     <Setter Property="Foreground" Value="{DynamicResource Rb.Ink}"/>
     <Setter Property="Background" Value="{DynamicResource Rb.Surface}"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource Rb.Line}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Rb.FieldBorder}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="CaretBrush" Value="{DynamicResource Rb.Ink}"/>
     <Setter Property="SelectionBrush" Value="{DynamicResource Rb.Accent}"/>
@@ -174,7 +174,7 @@
         <ControlTemplate TargetType="CheckBox">
           <StackPanel Orientation="Horizontal" Background="Transparent">
             <Border x:Name="Box" Width="20" Height="20" CornerRadius="4" BorderThickness="1.5"
-                    BorderBrush="{DynamicResource Rb.Muted}" Background="{DynamicResource Rb.Surface}">
+                    BorderBrush="{DynamicResource Rb.FieldBorder}" Background="{DynamicResource Rb.Surface}">
               <TextBlock x:Name="Tick" Text="&#xE73E;" FontSize="12"
                          FontFamily="{StaticResource Rb.IconFont}"
                          Foreground="{DynamicResource Rb.OnAccent}"
