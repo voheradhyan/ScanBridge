@@ -11,7 +11,7 @@ body:
         be the first time anyone has run this exact combination of client OS, server OS, and
         scanner, so the details below matter more than usual for finding where it broke.
 
-        Before filing: does `ScanBridge-Client.exe --enumerate-once` see the scanner, with no
+        Before filing: does `RemoteBridge-Client.exe --enumerate-once` see the scanner, with no
         RDP involved? That one command splits a driver problem from a redirection problem in
         a few seconds, and changes what this report is actually about.
 
@@ -83,7 +83,7 @@ body:
     attributes:
       label: Is the scanner WIA or TWAIN?
       description: >-
-        Check with `ScanBridge-Client.exe --enumerate-once` — it prints `[Wia]` or `[Twain]`
+        Check with `RemoteBridge-Client.exe --enumerate-once` — it prints `[Wia]` or `[Twain]`
         next to each device. Note that the TWAIN backend has real device support but has never
         been exercised against real hardware outside this project (see
         `docs/07-COMPATIBILITY.md`), so a TWAIN report is independently useful even if it turns
@@ -110,7 +110,7 @@ body:
       label: Does the local self-test pass?
       description: >-
         On the PC with the scanner, run `SELF-TEST.bat` (or
-        `ScanBridge-Server.exe --session-agent --loopback` plus `dsmprobe.exe --scan`). It
+        `ScanBridge.Server.exe --session-agent --loopback` plus `dsmprobe.exe --scan`). It
         removes the RDP hop entirely and drives the production path directly. Passing here
         means the problem is in RDP redirection, not scanning; failing here means it's
         somewhere before RDP is even involved, and that's a different bug.

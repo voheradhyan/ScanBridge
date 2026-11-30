@@ -8,13 +8,13 @@ brief ("do not create a fake demonstration") is treated as the governing rule.
 
 ---
 
-## 1. How TSScan-class products actually work
+## 1. How scanner redirection actually works
 
 There is no Microsoft-provided scanner redirection in RDP. RDP redirects drives, printers,
 smart cards, ports, audio, clipboard and (via RemoteFX USB) *some* USB devices. Scanners are
 deliberately excluded — RemoteFX USB redirection requires VDI-class policy, works only against
 Win7/8/10 Enterprise VDI hosts, not Session Host, and mass-storage/imaging classes are
-blocked. So every product in this space (TSScan, ScanRedirector, ThinPrint, FabulaTech) does
+blocked. So any product that redirects scanners over RDP has to do
 the same four things:
 
 1. A **client-side plugin loaded inside `mstsc.exe`** that owns an RDP **Dynamic Virtual
@@ -157,8 +157,8 @@ device node, which further tightens signing requirements.
 | **Windows Scan (Store app)** | WIA only | **No** |
 
 The two Windows-bundled scan apps are the honest casualties. Every professional/business
-scanning application on that list is TWAIN and is covered. TSScan has the same limitation
-unless you buy their WIA add-on; this is inherent to the signing regime, not to our design.
+scanning application on that list is TWAIN and is covered. Without a signed virtual WIA driver
+there is no WIA support; this is inherent to the signing regime, not to our design.
 
 **Note on the reverse direction:** Windows ships a WIA→TWAIN compatibility layer (so WIA
 devices show up to TWAIN apps). There is deliberately no TWAIN→WIA layer.

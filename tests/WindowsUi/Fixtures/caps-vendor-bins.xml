@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<psf:PrintCapabilities version="1"
+  xmlns:psf="http://schemas.microsoft.com/windows/2003/08/printing/printschemaframework"
+  xmlns:psk="http://schemas.microsoft.com/windows/2003/08/printing/printschemakeywords"
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:ns0000="http://schemas.example.invalid/printing/trays">
+  <psf:Feature name="psk:JobInputBin">
+    <psf:Property name="psf:SelectionType"><psf:Value xsi:type="xsd:QName">psk:PickOne</psf:Value></psf:Property>
+    <psf:Option name="psk:AutoSelect"/>
+    <psf:Option name="ns0000:Tray3">
+      <psf:Property name="psf:DisplayName"><psf:Value xsi:type="xsd:string">Tray 3</psf:Value></psf:Property>
+    </psf:Option>
+  </psf:Feature>
+</psf:PrintCapabilities>

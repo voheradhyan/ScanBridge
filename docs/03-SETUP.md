@@ -4,7 +4,7 @@
 
 | | Requirement |
 |---|---|
-| **Client PC** (scanner attached) | Windows 10 1809+ or Windows 11 (x64). **Connects with `mstsc.exe`.** Nothing else to pre-install — `ScanBridge-Client.exe` is self-contained and carries its own .NET runtime. |
+| **Client PC** (scanner attached) | Windows 10 1809+ or Windows 11 (x64). **Connects with `mstsc.exe`.** Nothing else to pre-install — `RemoteBridge-Client.exe` is self-contained and carries its own .NET runtime. |
 | **Server** | Windows Server 2019 / 2022 / 2025, or Windows 10/11 for a single session (x64). Administrator rights to install. Also self-contained; no .NET runtime needs to be present beforehand. |
 | **Scanner** | Any device with a working TWAIN or WIA driver on the client PC. |
 
@@ -28,10 +28,15 @@ plugin for both bitnesses, builds and tests the managed solution, and finishes b
 self-contained, single-file executables into `build\dist\`:
 
 ```
-build\dist\ScanBridge-Server.exe   34 MB — the service, the per-session agent
-                                       (a role of the same file), and both bitnesses
-                                       of ScanBridge.ds
-build\dist\ScanBridge-Client.exe  104 MB — the tray agent, the RDP add-in, the
+build\dist\RemoteBridge-Server.exe  — the server setup: a window with Scanning and
+                                       Printing checkboxes (both on), or --install
+                                       [--scan] [--print] / --uninstall. It carries
+                                       ScanBridge-Server.exe (the service, the per-session
+                                       agent, both bitnesses of ScanBridge.ds) and
+                                       PrintBridge-Server.exe, and runs each one's own
+                                       --install / --uninstall
+build\dist\RemoteBridge-Client.exe  104 MB — the tray agent, both RDP add-ins
+                                       (ScanBridge and PrintBridge, x64 and x86), the
                                        64-bit ScanHost (a role of the same file), and
                                        the 32-bit ScanHost, which cannot be a role of a
                                        64-bit process because a scanner driver's bitness
@@ -43,13 +48,15 @@ and writes it out on install. This replaced a folder of roughly 200 files plus P
 installer scripts: one file that installs itself cannot end up with a mismatched half, and
 there is no script that can be run against the wrong payload or the wrong build.
 
-`--extract <folder>` on either executable writes out the files it carries, with a SHA-256
-hash for each, without installing anything or needing administrator rights. `Build-All.ps1`
-runs this against both executables as its last step and fails the build if either comes back
-empty — a build assembled without the native components produces an installer that looks
+`--extract <folder>` on either executable writes out the files it carries without installing
+anything (the client also prints a SHA-256 hash for each and needs no administrator rights; the
+server setup carries the two engines and, like the rest of that executable, asks for them). `Build-All.ps1`
+runs `installer\Check-Dist.ps1` as its last step, which requires `build\dist\` to hold exactly
+the two suite executables and the client's listing to name all four plugin DLLs, and fails the
+build otherwise — a build assembled without the native components produces an installer that looks
 identical and otherwise only fails at the last step, on someone else's machine.
 
-Copy `ScanBridge-Client.exe` to the PC with the scanner and `ScanBridge-Server.exe` to
+Copy `RemoteBridge-Client.exe` to the PC with the scanner and `RemoteBridge-Server.exe` to
 the RDS host.
 
 ## 2. Install the server component
@@ -57,7 +64,7 @@ the RDS host.
 On the Windows Server, from an **elevated** Command Prompt or PowerShell:
 
 ```bash
-ScanBridge-Server.exe --install
+RemoteBridge-Server.exe --install
 ```
 
 Run without administrator rights, it refuses and explains why rather than doing a partial
@@ -84,7 +91,7 @@ Sign out and back in afterwards — the service starts a session agent when a se
 On the PC with the scanner, from a **normal (not elevated)** Command Prompt or PowerShell:
 
 ```bash
-ScanBridge-Client.exe --install
+RemoteBridge-Client.exe --install
 ```
 
 **Run this elevated and it refuses outright**, rather than appearing to succeed in the wrong
@@ -120,7 +127,7 @@ disk on the server at any point.
 The fastest way to separate a scanner problem from a redirection problem:
 
 ```bash
-ScanBridge-Client.exe --enumerate-once
+RemoteBridge-Client.exe --enumerate-once
 ```
 
 This drives the whole local scanner stack — both ScanHost bitnesses, TWAIN and WIA — with no

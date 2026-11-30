@@ -23,7 +23,7 @@ public static class Log
     private static ILogger _logger = Serilog.Core.Logger.None;
     private static bool _initialised;
 
-    public const string EventLogSource = "ScanBridge";
+    public static string EventLogSource => ProductIdentity.ScanBridge.EventLogSource;
 
     /// <param name="component">Short tag naming the log file, e.g. "agent" or "sessionagent".</param>
     /// <param name="useEventLog">

@@ -9,7 +9,7 @@ Say what you actually ran, not what you expect would happen. "Builds clean, gate
 tested on hardware" is a fine and honest answer. A claim with nothing behind it is not.
 -->
 
-- [ ] `dotnet build ScanBridge.sln` — clean, no new warnings
+- [ ] `dotnet build RemoteBridge.sln` — clean, no new warnings
 - [ ] `dotnet test tests\Unit\ScanBridge.Tests.Unit.csproj` — passes
 - [ ] `native\build.cmd both` — builds, if this change touches native code
 - [ ] TWAIN constant check ran against a real `NTwain.dll` (not just the CI skip path) — if this touches `rs_twain.h` or `TwainTypes.cs`

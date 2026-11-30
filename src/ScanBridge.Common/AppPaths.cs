@@ -9,9 +9,10 @@ namespace ScanBridge.Common;
 [SupportedOSPlatform("windows")]
 public static class AppPaths
 {
+    private static readonly ProductPaths Paths = new(ProductIdentity.ScanBridge);
+
     /// <summary>%ProgramData%\ScanBridge — shared by the service and all session agents.</summary>
-    public static string Root { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ScanBridge");
+    public static string Root { get; } = Paths.Root;
 
     /// <summary>
     /// Everything a component running as a signed-in user writes: their own profile.
@@ -23,17 +24,16 @@ public static class AppPaths
     /// is still more than a colleague needs to know. Matches what the native logger in
     /// rs_log.h does.
     /// </summary>
-    public static string UserDataDirectory { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ScanBridge");
+    public static string UserDataDirectory { get; } = Paths.UserDataDirectory;
 
-    public static string LogDirectory { get; } = Path.Combine(UserDataDirectory, "logs");
+    public static string LogDirectory { get; } = Paths.LogDirectory;
 
     /// <summary>
     /// Where the machine-wide service logs. It runs as LocalSystem, belongs to no user, and is
     /// the only thing that writes here — so ProgramData keeps its default permissions and the
     /// installer no longer has to widen them.
     /// </summary>
-    public static string MachineLogDirectory { get; } = Path.Combine(Root, "logs");
+    public static string MachineLogDirectory { get; } = Paths.MachineLogDirectory;
 
     /// <summary>
     /// Settings, in the user's own profile — for the same reasons as the log, plus one that
@@ -50,13 +50,13 @@ public static class AppPaths
     /// on a Session Host the first user to save would own the file and everyone else would be
     /// writing over their choices, or be unable to write at all.
     /// </summary>
-    public static string ConfigFile { get; } = Path.Combine(UserDataDirectory, "config.json");
+    public static string ConfigFile { get; } = Paths.ConfigFile;
 
     /// <summary>
     /// Where settings were kept before 18 August 2026. Read once, if the current file does not
     /// exist yet, so an existing installation keeps the scanner it had chosen.
     /// </summary>
-    public static string LegacyConfigFile { get; } = Path.Combine(Root, "config.json");
+    public static string LegacyConfigFile { get; } = Paths.LegacyConfigFile;
 
     /// <summary>
     /// Where the 64-bit payload is installed.
@@ -67,10 +67,7 @@ public static class AppPaths
     /// not contain it. Both bitnesses of this product must agree on one answer, and the 64-bit
     /// one is where the installer puts things.
     /// </summary>
-    public static string InstallDirectory { get; } = Path.Combine(
-        Environment.GetEnvironmentVariable("ProgramW6432")
-            ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-        "ScanBridge");
+    public static string InstallDirectory { get; } = Paths.InstallDirectory;
 
     /// <param name="machineWide">
     /// True only for the service. Everything else runs as a user and must not depend on being
@@ -78,15 +75,7 @@ public static class AppPaths
     /// </param>
     public static void EnsureDirectories(bool machineWide = false)
     {
-        // UserDataDirectory explicitly, not just LogDirectory, because the config file sits
-        // beside the log folder rather than inside it. Creating only the deeper path happened
-        // to work while both were under one root and would break silently the moment they
-        // were not.
-        Directory.CreateDirectory(UserDataDirectory);
-        Directory.CreateDirectory(LogDirectory);
-
-        if (!machineWide) return;
-        Directory.CreateDirectory(Root);
-        Directory.CreateDirectory(MachineLogDirectory);
+        // Both the per-user and (for the service) machine directories; see ProductPaths.
+        Paths.EnsureDirectories(machineWide);
     }
 }

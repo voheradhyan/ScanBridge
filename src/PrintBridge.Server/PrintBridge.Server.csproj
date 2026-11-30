@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The server half of print forwarding, and the engine inside RemoteBridge-Server.exe:
+       PrintBridge-Server.exe is the service, the per-session agent launcher (the same executable
+       started with the session-agent switch) and its own install and uninstall switches.
+
+       Self-contained and single-file is a publish setting, not a build one: installer\Build-All.ps1
+       publishes it win-x64, self-contained, PublishSingleFile (the same properties as
+       ScanBridge-Server) into build\engines, and RemoteBridge-Server.exe embeds it from there.
+
+       No WPF: this runs as a service. No requireAdministrator manifest either, on purpose: the
+       session agent is this same file started as the signed-in user, and a manifest demanding
+       elevation would stop it launching at all. install and uninstall check for
+       administrator rights themselves and say so. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>PrintBridge-Server</AssemblyName>
+    <RootNamespace>PrintBridge.Server</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AssemblyTitle>PrintBridge Server</AssemblyTitle>
+    <Product>PrintBridge</Product>
+    <ApplicationIcon>..\..\assets\printbridge.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- ServiceBase, for the session-change notifications the design depends on. -->
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ScanBridge.Protocol\ScanBridge.Protocol.csproj" />
+    <ProjectReference Include="..\ScanBridge.Common\ScanBridge.Common.csproj" />
+    <ProjectReference Include="..\ScanBridge.Rdp\ScanBridge.Rdp.csproj" />
+    <!-- The session-agent role, hosted by this executable rather than shipped as its own. -->
+    <ProjectReference Include="..\PrintBridge.SessionAgent\PrintBridge.SessionAgent.csproj" />
+  </ItemGroup>
+
+</Project>

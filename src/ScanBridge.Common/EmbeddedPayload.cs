@@ -20,7 +20,7 @@ namespace ScanBridge.Common;
 public static class EmbeddedPayload
 {
     /// <summary>Resource name prefix; the rest is the relative path with '/' as separator.</summary>
-    private const string Prefix = "ScanBridge.Payload.";
+    private static readonly string Prefix = ProductIdentity.ScanBridge.PayloadPrefix;
 
     public static bool Contains(string relativePath) => FindName(relativePath) is not null;
 

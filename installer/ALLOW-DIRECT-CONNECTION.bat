@@ -35,7 +35,7 @@ if errorlevel 1 (
 
 set "RULE=ScanBridge (direct connection)"
 set "PORT=47214"
-set "TARGET=%LOCALAPPDATA%\Programs\ScanBridge\ScanBridge.Client.exe"
+set "TARGET=%LOCALAPPDATA%\Programs\RemoteBridge\RemoteBridge-Client.exe"
 
 REM %LOCALAPPDATA% belongs to the administrator when elevated, not to the person who installed
 REM ScanBridge, so the per-user install path is resolved from the original profile instead.
@@ -43,7 +43,7 @@ if not exist "%TARGET%" (
     for /f "tokens=2 delims==" %%U in ('wmic computersystem get username /value 2^>nul ^| find "="') do (
         for /f "tokens=2 delims=\" %%N in ("%%U") do set "OWNER=%%N"
     )
-    if defined OWNER set "TARGET=C:\Users\%OWNER%\AppData\Local\Programs\ScanBridge\ScanBridge.Client.exe"
+    if defined OWNER set "TARGET=C:\Users\%OWNER%\AppData\Local\Programs\RemoteBridge\RemoteBridge-Client.exe"
 )
 
 echo.
@@ -56,7 +56,7 @@ if not exist "%TARGET%" (
     echo   Could not find ScanBridge on this PC:
     echo     %TARGET%
     echo.
-    echo   Install it first with ScanBridge-Client.exe --install
+    echo   Install it first with RemoteBridge-Client.exe --install
     echo   ^(do not run that one as administrator^), then run this again.
     echo.
     pause

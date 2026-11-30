@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The RemoteBridge Suite look: colour tokens (light and dark), Fluent glyph names, the logo
+       as vector art and the control styles. A library, because the setup windows and the PC app
+       must not drift apart. Resources plus one small theme helper; no product logic. -->
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>ScanBridge.Common.Ui</AssemblyName>
+    <RootNamespace>ScanBridge.Common.Ui</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- ThemeManager.ForcedDark is for the screenshot tests only. -->
+    <InternalsVisibleTo Include="RemoteBridge.Tests.WindowsUi" />
+  </ItemGroup>
+
+</Project>

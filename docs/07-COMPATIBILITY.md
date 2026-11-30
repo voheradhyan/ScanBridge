@@ -42,9 +42,38 @@ Each row says what would most likely break first, so a failure can be recognised
 | | Why |
 |---|---|
 | Microsoft Store "Windows App" / MSRDC, FreeRDP, Royal TS, Jump Desktop | They do not load RDP add-ins. There is no workaround; `mstsc.exe`, RemoteApp and RDWeb are fine. |
-| Windows Fax and Scan, the Windows Scan app | WIA-only. A virtual WIA device needs a Microsoft-attested driver signature (EV certificate and a Partner Center account). Every TWAIN application works. TSScan has the same boundary. |
-| macOS or Linux clients | The client half is Windows-specific: DPAPI, WTS, named pipes, and an `mstsc.exe` add-in. |
+| Windows Fax and Scan, the Windows Scan app | WIA-only. A virtual WIA device needs a Microsoft-attested driver signature (EV certificate and a Partner Center account). Every TWAIN application works. This is a limit of the Windows driver-signing rules, not of ScanBridge. |
+| macOS or Linux clients | The client half is Windows-specific: DPAPI, WTS, named pipes, and an `mstsc.exe` add-in. See the note below on what a later cross-OS build would take. |
 | Scanning *to* a server-side scanner | Backwards from this product's purpose. |
+
+## PrintBridge
+
+Printing has the same client rule and the same server rule as scanning: **the client must be
+`mstsc.exe`** (or RemoteApp / RDWeb, which use it), on Windows 10 1809+ or Windows 11, against
+Windows Server 2019 / 2022 / 2025. The Microsoft Store "Windows App" / MSRDC, FreeRDP, Royal TS and
+Jump Desktop do not load RDP add-ins, so PrintBridge cannot see them either. Any printer with a
+working Windows driver on the PC is a valid target, including label printers.
+
+None of this has been exercised on real hardware yet; see the status table in the README. The one
+thing that must be verified on a real server before relying on it is job capture under
+simultaneous printing: `docs/printbridge/spike-spool-capture.md`.
+
+### Other operating systems, later
+
+v1 is Windows only, but the design keeps three doors open so a later build is an addition rather
+than a rewrite:
+
+- **Format negotiation.** The capability bitmask in the handshake can say "accepts XPS" or "accepts
+  PDF". A Windows client advertises XPS. A future macOS or Linux client would advertise PDF only,
+  and the server would convert before sending, so every client stays simple. Job messages already
+  carry the document format; v1 implements XPS only.
+- **A PC side with the protocol and Windows printing kept apart.** The session and protocol code
+  does not reference WPF or `System.Printing`; everything Windows-specific sits in its own
+  library. A later client printing PDF through CUPS would reuse the protocol code.
+- **Transport behind one stream abstraction.** Non-Windows Remote Desktop clients do not load
+  `mstsc.exe` add-ins. A later build would need either a FreeRDP channel plugin (Linux, and Mac
+  through FreeRDP-based clients) or a network fallback, which can be added without touching job
+  handling.
 
 ## Environment assumptions the code deliberately does not make
 

@@ -27,12 +27,12 @@ public static class Wire
     /// <summary>Credit is topped up once half the window has been consumed.</summary>
     public const int CreditRefillThreshold = DefaultCreditWindow / 2;
 
-    public const string DvcChannelName = "ScanBridge";
+    public static string DvcChannelName => ProtocolNames.ScanBridge.DvcChannelName;
 
-    public const string AgentPipeName = "ScanBridge.Agent";
+    public static string AgentPipeName => ProtocolNames.ScanBridge.AgentPipeName;
 
     public static string SessionPipeName(string userSid, uint sessionId)
-        => $"ScanBridge.Session.{userSid}.{sessionId}";
+        => ProtocolNames.ScanBridge.SessionPipeName(userSid, sessionId);
 
     public const int HeartbeatIntervalMs = 15_000;
     public const int HeartbeatTimeoutMs = 45_000;
@@ -83,6 +83,13 @@ public enum MessageType : ushort
 
     Heartbeat = 0x40,
     Disconnect = 0x41,
+
+    PrintJobBegin = 0x50,
+    PrintJobData = 0x51,
+    PrintJobEnd = 0x52,
+    PrintJobCancel = 0x53,
+    PrintResult = 0x54,
+    PrintTargetInfo = 0x55,
 }
 
 public enum PeerRole : byte
@@ -96,6 +103,8 @@ public enum PeerRole : byte
     DvcPlugin = 3,
     /// <summary>The tray agent on the local PC that owns the physical scanners.</summary>
     LocalAgent = 4,
+    /// <summary>The PC tray app that owns the local printers and assembles print jobs.</summary>
+    PrintClient = 5,
 }
 
 [Flags]
@@ -110,6 +119,10 @@ public enum PeerCapabilities : uint
     RawEncoding = 1 << 5,
     FlowControl = 1 << 6,
     Cancellation = 1 << 7,
+    /// <summary>The peer can render and print XPS documents.</summary>
+    XpsDocuments = 1 << 8,
+    /// <summary>The peer can render and print PDF documents. Reserved for a later version.</summary>
+    PdfDocuments = 1 << 9,
 }
 
 public enum ScannerInterface : byte
@@ -238,4 +251,24 @@ public enum DisconnectReason : byte
     Timeout = 2,
     Shutdown = 3,
     SessionEnded = 4,
+}
+
+/// <summary>Document format of a print job. Only <see cref="Xps"/> is used in v1.</summary>
+public enum DocumentFormat : byte
+{
+    Xps = 1,
+    /// <summary>Reserved. The wire value is fixed now so a later version can use it without a bump.</summary>
+    Pdf = 2,
+}
+
+/// <summary>Outcome reported back to the PC for a print job.</summary>
+public enum PrintStatus : byte
+{
+    Printed = 0,
+    Received = 1,
+    PrinterNotFound = 2,
+    PrinterError = 3,
+    InvalidDocument = 4,
+    Cancelled = 5,
+    TooLarge = 6,
 }

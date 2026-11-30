@@ -15,43 +15,18 @@ namespace ScanBridge.Common;
 [SupportedOSPlatform("windows")]
 public static class PluginRegistration
 {
-    private const string AddInsPath = @"Software\Microsoft\Terminal Server Client\Default\AddIns";
-    private const string AddInName = "ScanBridge";
+    private static readonly AddInRegistration Registration = new(ProductIdentity.ScanBridge);
     private const string PolicyPath = @"Software\Policies\Microsoft\Windows NT\Terminal Services\Client";
 
-    public static string KeyPath => $@"{AddInsPath}\{AddInName}";
+    public static string KeyPath => Registration.KeyPath;
 
-    public static void Register(string pluginDllPath)
-    {
-        if (!File.Exists(pluginDllPath))
-            throw new FileNotFoundException("The DVC plugin DLL was not found.", pluginDllPath);
+    public static void Register(string pluginDllPath) => Registration.Register(pluginDllPath);
 
-        using RegistryKey key = Registry.CurrentUser.CreateSubKey(KeyPath, writable: true)
-            ?? throw new InvalidOperationException($"Cannot create HKCU\\{KeyPath}.");
+    public static void Unregister() => Registration.Unregister();
 
-        key.SetValue("Name", pluginDllPath, RegistryValueKind.String);
-        Log.Logger.Information("Registered the RDP add-in: {Path}", pluginDllPath);
-    }
+    public static bool IsRegistered() => Registration.IsRegistered();
 
-    public static void Unregister()
-    {
-        try
-        {
-            Registry.CurrentUser.DeleteSubKeyTree(KeyPath, throwOnMissingSubKey: false);
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            Log.Logger.Warning(ex, "Could not remove the RDP add-in registration.");
-        }
-    }
-
-    public static bool IsRegistered() => RegisteredPath() is { } path && File.Exists(path);
-
-    public static string? RegisteredPath()
-    {
-        using RegistryKey? key = Registry.CurrentUser.OpenSubKey(KeyPath);
-        return key?.GetValue("Name") as string;
-    }
+    public static string? RegisteredPath() => Registration.RegisteredPath();
 
     /// <summary>
     /// Checks the group policy that can stop mstsc.exe loading add-ins at all.
@@ -65,19 +40,52 @@ public static class PluginRegistration
         using RegistryKey? machine = Registry.LocalMachine.OpenSubKey(PolicyPath);
         using RegistryKey? user = Registry.CurrentUser.OpenSubKey(PolicyPath);
 
+        var policies = new List<IReadOnlyDictionary<string, object?>>();
         foreach (RegistryKey? key in new[] { machine, user })
         {
             if (key is null) continue;
+            policies.Add(new Dictionary<string, object?>
+            {
+                ["DisableAddIns"] = key.GetValue("DisableAddIns"),
+                ["AllowedAddIns"] = key.GetValue("AllowedAddIns"),
+            });
+        }
 
-            if (key.GetValue("DisableAddIns") is int disabled && disabled != 0)
+        return PolicyBlockReason(policies, new[]
+        {
+            ProductIdentity.ScanBridge.AddInName,
+            ProductIdentity.PrintBridge.AddInName,
+        });
+    }
+
+    /// <summary>
+    /// The policy decision on already-read values (one dictionary per policy hive), so it can be
+    /// tested without a registry. Every add-in in <paramref name="addIns"/> must be on an
+    /// allow-list if one exists; each one that is not is named. Entries are matched exactly
+    /// (case-insensitive), never as a substring, so "MyScanBridge" does not allow "ScanBridge".
+    /// </summary>
+    public static string? PolicyBlockReason(
+        IEnumerable<IReadOnlyDictionary<string, object?>> policies, IReadOnlyCollection<string> addIns)
+    {
+        foreach (var policy in policies)
+        {
+            if (policy.TryGetValue("DisableAddIns", out object? disabled) && disabled is int d && d != 0)
                 return @"Group policy 'DisableAddIns' is set under " + PolicyPath +
                        ". The Remote Desktop client will not load any add-in until it is cleared.";
 
-            if (key.GetValue("AllowedAddIns") is string allowed && allowed.Length > 0
-                && !allowed.Contains(AddInName, StringComparison.OrdinalIgnoreCase))
+            if (policy.TryGetValue("AllowedAddIns", out object? list) && list is string allowed && allowed.Length > 0)
             {
-                return $"Group policy 'AllowedAddIns' is an allow-list that does not include " +
-                       $"'{AddInName}'. Add it, or the add-in will not load.";
+                var entries = allowed.Split(new[] { ',', ';', ' ', '\t', '\r', '\n' },
+                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                var missing = addIns
+                    .Where(a => !entries.Contains(a, StringComparer.OrdinalIgnoreCase)).ToList();
+
+                if (missing.Count > 0)
+                {
+                    return "Group policy 'AllowedAddIns' is an allow-list that does not include " +
+                           string.Join(" or ", missing.Select(m => $"'{m}'")) +
+                           ". Add " + (missing.Count == 1 ? "it" : "them") + ", or the add-in will not load.";
+                }
             }
         }
 

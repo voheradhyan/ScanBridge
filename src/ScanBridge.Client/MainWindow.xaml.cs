@@ -5,6 +5,7 @@ using System.Runtime.Versioning;
 using System.Text;
 using System.Windows;
 using System.Windows.Media;
+using PrintBridge.Core;
 using ScanBridge.Agent;
 using ScanBridge.Common;
 using ScanBridge.Protocol;
@@ -26,7 +27,15 @@ namespace ScanBridge.Client;
 [SupportedOSPlatform("windows")]
 public partial class MainWindow : Window
 {
+    /// <summary>
+    /// Set only by the screenshot tests, which show the window off screen and must not start
+    /// scanner host processes. Always false in the running app.
+    /// </summary>
+    internal static bool SkipInitialRefresh;
+
     private readonly AgentHost _host;
+    private readonly MainPrintViewModel? _printVm;
+    private readonly Action? _printChanged;
     private readonly ScanHostRunner _runner;
     private readonly ObservableCollection<RemoteLink> _links = new();
     private readonly ObservableCollection<ScannerRow> _scanners = new();
@@ -47,9 +56,26 @@ public partial class MainWindow : Window
         Interval = TimeSpan.FromSeconds(5),
     };
 
-    public MainWindow(AgentHost host, ScanHostRunner runner)
+    public MainWindow(AgentHost host, ScanHostRunner runner, MainPrintViewModel? printViewModel)
     {
         InitializeComponent();
+
+        // Shared look: dark mode, high contrast and live changes follow Windows. The Print tab
+        // merges the theme into its own resources, so it is listed as a scope too.
+        ScanBridge.Common.Ui.ThemeManager.Attach(this, PrintPane.Resources);
+
+        // Null when the print half could not start; scanning carries on without the tab.
+        if (printViewModel is null) PrintTabItem.Visibility = Visibility.Collapsed;
+        else PrintPane.Attach(printViewModel);
+
+        // The header pill reports both halves, so it must follow print state too. Changed can be
+        // raised on any thread.
+        _printVm = printViewModel;
+        if (_printVm is not null)
+        {
+            _printChanged = () => Dispatcher.BeginInvoke(new Action(UpdateHero));
+            _printVm.Changed += _printChanged;
+        }
 
         _host = host;
         _runner = runner;
@@ -61,7 +87,6 @@ public partial class MainWindow : Window
         // beside it instead of being a second TextBlock guessing at the alignment.
         HeaderVersion.Text = AddRemovePrograms.Version;
 
-        HeaderLogo.Source = LoadMark();
         RemoveOldSavedScans();
 
         // The build stamp still exists, because "am I looking at the new version or an old one
@@ -86,7 +111,10 @@ public partial class MainWindow : Window
         _tick.Tick += (_, _) => RebuildRows();
         _tick.Start();
 
-        Loaded += async (_, _) => await RefreshAsync().ConfigureAwait(true);
+        Loaded += async (_, _) =>
+        {
+            if (!SkipInitialRefresh) await RefreshAsync().ConfigureAwait(true);
+        };
     }
 
     /// <summary>
@@ -118,41 +146,6 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>
-    /// The mark, for the header, out of the icon carried inside this executable.
-    ///
-    /// The same resource the tray icon uses. Not a file beside the program: there is nothing
-    /// beside the program once it is packed as a single file, and an icon that can go missing
-    /// from an install is one that eventually will.
-    /// </summary>
-    private static System.Windows.Media.ImageSource? LoadMark()
-    {
-        try
-        {
-            using Stream? stream = typeof(MainWindow).Assembly
-                .GetManifestResourceStream("ScanBridge.Icon.ico");
-            if (stream is null) return null;
-
-            var decoder = new System.Windows.Media.Imaging.IconBitmapDecoder(
-                stream,
-                System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat,
-                System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
-
-            // The largest frame, then let WPF scale it down. Picking the 16px frame and drawing
-            // it at 18 would show the deliberately-simplified small artwork, slightly blurred.
-            System.Windows.Media.Imaging.BitmapFrame best = decoder.Frames[0];
-            foreach (System.Windows.Media.Imaging.BitmapFrame frame in decoder.Frames)
-                if (frame.PixelWidth > best.PixelWidth) best = frame;
-
-            return best;
-        }
-        catch (Exception)
-        {
-            // A header without a logo is a cosmetic loss; failing to open the window is not.
-            return null;
-        }
-    }
-
     /// <summary>Set by the tray icon's Exit command; otherwise closing only hides the window.</summary>
     public void AllowExit() => _reallyExit = true;
 
@@ -167,6 +160,7 @@ public partial class MainWindow : Window
 
         _tick.Stop();
         _host.StateChanged -= OnAgentStateChanged;
+        if (_printVm is not null && _printChanged is not null) _printVm.Changed -= _printChanged;
         base.OnClosing(e);
     }
 
@@ -206,6 +200,16 @@ public partial class MainWindow : Window
         {
             SetBusy(false);
         }
+    }
+
+    /// <summary>
+    /// Fills the scanner list from the given scanners without enumerating hardware. Used only by
+    /// the screenshot tests (InternalsVisibleTo); the running app never calls it.
+    /// </summary>
+    internal void ShowScannersForTest(IReadOnlyList<ScannerInfo> found)
+    {
+        _lastFound = found;
+        RebuildRows();
     }
 
     /// <summary>Redraws the two grids from data already in hand. Cheap; safe to call often.</summary>
@@ -256,50 +260,85 @@ public partial class MainWindow : Window
         int links = _host.ConnectedLinks;
 
         BridgeScannerName.Text = target?.Name ?? string.Empty;
+        BridgeScannerName.ToolTip = target?.Name;
         BridgeRemoteName.Text = _links.Count > 0 ? _links[0].PeerName : string.Empty;
+        BridgeRemoteName.ToolTip = _links.Count > 0 ? _links[0].PeerName : null;
 
         bool bridged = links > 0;
-        BridgeLine.Stroke = bridged ? Brush("#2FD3C7") : Brush("#2E5488");
+
+        // Theme references, not fixed colours, so the bridge follows a live theme change.
+        HeaderRef(BridgeLine, System.Windows.Shapes.Shape.StrokeProperty, bridged ? "Rb.Teal" : "Rb.HeaderLine");
         BridgeLine.StrokeDashArray = bridged ? null : new DoubleCollection(new double[] { 3, 3 });
         BridgePulse.Visibility = live is not null ? Visibility.Visible : Visibility.Collapsed;
-        BridgeRemoteBox.Background = bridged ? Brush("#1B3A66") : Brush("#152F52");
-        BridgeRemoteText.Foreground = bridged ? Brush("#BFD3EE") : Brush("#6E86B2");
+        HeaderRef(BridgeRemoteBox, System.Windows.Controls.Border.BackgroundProperty,
+            bridged ? "Rb.HeaderTile" : "Rb.HeaderTileDim");
+        HeaderRef(BridgeRemoteText, System.Windows.Controls.TextBlock.ForegroundProperty,
+            bridged ? "Rb.HeaderInk" : "Rb.HeaderMuted");
 
         // The far machine lights up with its box. Dim while nothing is connected, so the gap
         // in the middle is not the only thing carrying that fact.
-        BridgeRemoteScreen.Stroke = bridged ? Brush("#BFD3EE") : Brush("#6E86B2");
-        BridgeRemoteStand.Fill = bridged ? Brush("#BFD3EE") : Brush("#6E86B2");
+        HeaderRef(BridgeRemoteScreen, System.Windows.Shapes.Shape.StrokeProperty,
+            bridged ? "Rb.HeaderMuted" : "Rb.HeaderDim");
+        HeaderRef(BridgeRemoteStand, System.Windows.Shapes.Shape.FillProperty,
+            bridged ? "Rb.HeaderMuted" : "Rb.HeaderDim");
+
+        UpdatePill(noScanner: _scanners.Count == 0, scanInUse: live is not null, scanConnected: bridged);
 
         if (_scanners.Count == 0)
         {
-            HeroDot.Fill = Brush("#E8A33D");
+            HeaderRef(HeroDot, System.Windows.Shapes.Shape.FillProperty, "Rb.Warn");
             HeroHeadline.Text = "No scanner found";
             return;
         }
 
         if (live is not null)
         {
-            HeroDot.Fill = Brush("#2FD3C7");
+            HeaderRef(HeroDot, System.Windows.Shapes.Shape.FillProperty, "Rb.Ok");
             HeroHeadline.Text = $"In use — {live.Name}";
             return;
         }
 
         if (bridged)
         {
-            HeroDot.Fill = Brush("#2FD3C7");
+            HeaderRef(HeroDot, System.Windows.Shapes.Shape.FillProperty, "Rb.Ok");
             HeroHeadline.Text = links == 1 ? "Remote session connected"
                                            : $"{links} remote sessions connected";
             return;
         }
 
-        HeroDot.Fill = Brush("#7E97C4");
+        HeaderRef(HeroDot, System.Windows.Shapes.Shape.FillProperty, "Rb.Muted");
         HeroHeadline.Text = "Ready";
     }
 
-    // Fully qualified: System.Drawing is in scope here for the tray icon, and both namespaces
-    // define Color and ColorConverter.
-    private static SolidColorBrush Brush(string hex) =>
-        new((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex));
+    /// <summary>
+    /// The header pill covers both halves, so it is not "not connected" while printing is busy or
+    /// connected. Priority: a failed print job, then anything in use, then any connection, then a
+    /// missing scanner, and only then idle.
+    /// </summary>
+    private void UpdatePill(bool noScanner, bool scanInUse, bool scanConnected)
+    {
+        TrayState print = _printVm?.State ?? TrayState.NotConnected;
+
+        if (print == TrayState.LastJobFailed) ShowPill("Glyph.Error", "Rb.Danger", "Print failed");
+        else if (print == TrayState.Printing || scanInUse) ShowPill("Glyph.Sync", "Rb.Ok", "In use");
+        else if (scanConnected || print == TrayState.Connected) ShowPill("Glyph.Connected", "Rb.Ok", "Connected");
+        else if (noScanner) ShowPill("Glyph.Warning", "Rb.Warn", "No scanner");
+        else ShowPill("Glyph.Info", "Rb.Muted", "Not connected");
+    }
+
+    /// <summary>The header pill: a Fluent glyph and one word, coloured by theme token.</summary>
+    private void ShowPill(string glyphKey, string brushKey, string text)
+    {
+        PillGlyph.Text = (string)FindResource(glyphKey);
+        PillGlyph.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, brushKey);
+        PillText.Text = text;
+    }
+
+    // Binds a property to a theme token by key (a dynamic reference), so the colour is looked up
+    // again when the theme changes. Fully qualified types: System.Drawing is in scope here for the
+    // tray icon, and several namespaces define Color and Brush.
+    private static void HeaderRef(FrameworkElement element, DependencyProperty property, string key) =>
+        element.SetResourceReference(property, key);
 
     /// <summary>Opens the troubleshooting menu under its button.</summary>
     private void OnMore(object sender, RoutedEventArgs e)

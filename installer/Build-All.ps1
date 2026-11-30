@@ -1,11 +1,19 @@
 <#
 .SYNOPSIS
-    Builds every component and lays out the client and server payloads.
+    Builds every component and lays out the RemoteBridge Suite.
 
 .DESCRIPTION
-    Produces two directories under build\:
+    What ships is build\dist\, which holds exactly two files:
 
-      build\client\            ScanBridge.Client.exe (tray agent) + dependencies
+      RemoteBridge-Server.exe   the server setup; carries ScanBridge-Server.exe and
+                                PrintBridge-Server.exe (published into build\engines) and runs
+                                each one's own --install / --uninstall
+      RemoteBridge-Client.exe   the PC app; carries both bitnesses of ScanBridge.DvcPlugin.dll and
+                                PrintBridge.DvcPlugin.dll, and the 32-bit scan host
+
+    Developer payload folders, with the diagnostic tools, are also produced under build\:
+
+      build\client\            RemoteBridge-Client.exe (tray agent) + dependencies
       build\client\x64\        ScanHost x64, DvcPlugin x64
       build\client\x86\        ScanHost x86, DvcPlugin x86
 
@@ -39,6 +47,9 @@ $repoRoot = Split-Path -Parent $scriptRoot
 $buildRoot = Join-Path $repoRoot 'build'
 $clientOut = Join-Path $buildRoot 'client'
 $serverOut = Join-Path $buildRoot 'server'
+
+$distOut = Join-Path $buildRoot 'dist'
+$enginesOut = Join-Path $buildRoot 'engines'
 
 function Write-Step($message) { Write-Host "`n==> $message" -ForegroundColor Cyan }
 function Invoke-Checked($description) {
@@ -150,10 +161,67 @@ if (-not $SkipNative) {
     Write-Host "    build\payload\x86\ScanBridge.ScanHost.exe  ($hostSize MB)"
 }
 
+# Every single-file publish stages through TEMP.
+#
+# The bundler writes its output, then rewrites the same file in place to append the payload.
+# In a synced folder — this repository can live in OneDrive — the sync client opens the file
+# the moment it appears, and the rewrite fails with "the process cannot access the file". The
+# build had done nothing wrong; it simply lost a race with a file watcher. TEMP is not synced.
+function Publish-SingleFile($project, $producedName, $distName, $description, $destination = $distOut) {
+    $staging = Join-Path $env:TEMP "sb-pack-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+
+    & dotnet publish $project `
+        -c $Configuration -r win-x64 --self-contained true `
+        -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true `
+        -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none `
+        -o $staging --nologo -v quiet
+    Invoke-Checked $description
+
+    $produced = Join-Path $staging $producedName
+    if (-not (Test-Path $produced)) { throw "$description produced no executable." }
+
+    Copy-WithRetry $produced (Join-Path $destination $distName)
+    Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
+
+    return [math]::Round((Get-Item (Join-Path $destination $distName)).Length / 1MB, 1)
+}
+
+# ------------------------------------------------------- the plugins both apps carry
+#
+# The client embeds the four DVC plugin DLLs at compile time, each conditional on the file existing
+# so that a plain "dotnet build" works. That conditional is the reason this gate is here: without
+# it a missing DLL gives a client that builds, packs and installs, and is missing one product. It
+# applies with -SkipNative too, because skipping the build is no reason to ship without the files.
+foreach ($arch in @('x64', 'x86')) {
+    foreach ($plugin in @('ScanBridge.DvcPlugin.dll', 'PrintBridge.DvcPlugin.dll')) {
+        $path = Join-Path $buildRoot "$arch\$plugin"
+        if (-not (Test-Path $path)) {
+            throw "build\$arch\$plugin is missing. The client carries both add-ins in both bitnesses; run the native build (native\build.cmd both) first."
+        }
+    }
+}
+
+# ------------------------------------------------------- the engines the server setup carries
+#
+# Published before the solution is built, for the same reason as the scan host above: the server
+# setup embeds them as resources at compile time. Each is the engine exactly as it would ship
+# alone, and RemoteBridge-Server.exe runs its own --install / --uninstall.
+
+Write-Step "Publishing the two server engines (carried inside the server setup)"
+New-Item -ItemType Directory -Force -Path $enginesOut | Out-Null
+
+$scanEngineSize = Publish-SingleFile (Join-Path $repoRoot 'src\ScanBridge.Server\ScanBridge.Server.csproj') `
+    'ScanBridge.Server.exe' 'ScanBridge-Server.exe' 'ScanBridge-Server publish' $enginesOut
+Write-Host "    build\engines\ScanBridge-Server.exe  ($scanEngineSize MB, carries both data sources)"
+
+$printEngineSize = Publish-SingleFile (Join-Path $repoRoot 'src\PrintBridge.Server\PrintBridge.Server.csproj') `
+    'PrintBridge-Server.exe' 'PrintBridge-Server.exe' 'PrintBridge-Server publish' $enginesOut
+Write-Host "    build\engines\PrintBridge-Server.exe  ($printEngineSize MB)"
+
 # ----------------------------------------------------------------------- managed
 
 Write-Step "Restoring and building the solution"
-& dotnet build (Join-Path $repoRoot 'ScanBridge.sln') -c $Configuration --nologo -v minimal
+& dotnet build (Join-Path $repoRoot 'RemoteBridge.sln') -c $Configuration --nologo -v minimal
 Invoke-Checked "Solution build"
 
 if (-not $SkipTests) {
@@ -202,12 +270,10 @@ Invoke-Checked "ScanHost x64 publish"
     -c $Configuration -r win-x86 --self-contained true -o "$clientOut\x86" --nologo -v quiet
 Invoke-Checked "ScanHost x86 publish"
 
+# Both add-ins, both bitnesses. Their presence was checked above, so this cannot skip one.
 foreach ($arch in @('x64', 'x86')) {
-    $plugin = Join-Path $repoRoot "build\$arch\ScanBridge.DvcPlugin.dll"
-    if (Test-Path $plugin) {
-        Copy-Item $plugin -Destination (Join-Path $clientOut $arch) -Force
-    } elseif (-not $SkipNative) {
-        throw "ScanBridge.DvcPlugin.dll ($arch) was not produced by the native build."
+    foreach ($plugin in @('ScanBridge.DvcPlugin.dll', 'PrintBridge.DvcPlugin.dll')) {
+        Copy-Item (Join-Path $repoRoot "build\$arch\$plugin") -Destination (Join-Path $clientOut $arch) -Force
     }
 }
 
@@ -258,6 +324,10 @@ Copy-Item (Join-Path $scriptRoot 'ALLOW-DIRECT-CONNECTION.bat') -Destination $cl
 Copy-Item (Join-Path $scriptRoot 'COLLECT-LOGS.bat')          -Destination $clientOut -Force
 Copy-Item (Join-Path $scriptRoot 'Collect-Logs.ps1')          -Destination $clientOut -Force
 Copy-Item (Join-Path $scriptRoot 'TURN-ON-LOGGING-MY-PC.bat') -Destination $clientOut -Force
+# PrintBridge's PC-side diagnostics (the docs tell people to run these).
+Copy-Item (Join-Path $scriptRoot 'PB-SELF-TEST.bat')          -Destination $clientOut -Force
+Copy-Item (Join-Path $scriptRoot 'PB-COLLECT-LOGS.bat')       -Destination $clientOut -Force
+Copy-Item (Join-Path $scriptRoot 'Collect-PrintLogs.ps1')     -Destination $clientOut -Force
 Copy-Item (Join-Path $scriptRoot 'READ-ME-FIRST-CLIENT.txt') `
     -Destination (Join-Path $clientOut 'READ-ME-FIRST.txt') -Force
 
@@ -270,11 +340,16 @@ Copy-Item (Join-Path $scriptRoot 'TEST-WITH-NAPS2-LOCALLY.ps1') -Destination $se
 Copy-Item (Join-Path $scriptRoot 'PAIR-WITH-MY-PC.bat')    -Destination $serverOut -Force
 Copy-Item (Join-Path $scriptRoot 'COLLECT-LOGS.bat')       -Destination $serverOut -Force
 Copy-Item (Join-Path $scriptRoot 'Collect-Logs.ps1')       -Destination $serverOut -Force
+# PrintBridge's server-side diagnostics (the docs tell administrators to run these).
+Copy-Item (Join-Path $scriptRoot 'PB-CHECK-SERVER.bat')    -Destination $serverOut -Force
+Copy-Item (Join-Path $scriptRoot 'Check-PrintServer.ps1')  -Destination $serverOut -Force
+Copy-Item (Join-Path $scriptRoot 'PB-COLLECT-LOGS.bat')    -Destination $serverOut -Force
+Copy-Item (Join-Path $scriptRoot 'Collect-PrintLogs.ps1')  -Destination $serverOut -Force
 
 Copy-Item (Join-Path $scriptRoot 'READ-ME-FIRST-SERVER.txt') `
     -Destination (Join-Path $serverOut 'READ-ME-FIRST.txt') -Force
 
-# ------------------------------------------------------- the distributable single file
+# ------------------------------------------------------- the distributable single files
 #
 # What a person actually downloads. The folder above stays because the diagnostic tools
 # (dsmprobe, pipetest, the self-test) are developer equipment and have no business inside a
@@ -283,56 +358,28 @@ Copy-Item (Join-Path $scriptRoot 'READ-ME-FIRST-SERVER.txt') `
 # Compression roughly halves it at the cost of a second or so of first-run extraction, which is
 # the right trade for something copied across a network to a server.
 
-$distOut = Join-Path $buildRoot 'dist'
+# Only the two suite executables are ever shipped. Cleared first so a file left by an earlier
+# build (the old per-product names) cannot slip into what is handed out.
+Remove-Item $distOut -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $distOut | Out-Null
 
-# Every single-file publish stages through TEMP.
-#
-# The bundler writes its output, then rewrites the same file in place to append the payload.
-# In a synced folder — this repository can live in OneDrive — the sync client opens the file
-# the moment it appears, and the rewrite fails with "the process cannot access the file". The
-# build had done nothing wrong; it simply lost a race with a file watcher. TEMP is not synced.
-function Publish-SingleFile($project, $producedName, $distName, $description) {
-    $staging = Join-Path $env:TEMP "sb-pack-$([guid]::NewGuid().ToString('N').Substring(0,8))"
-
-    & dotnet publish $project `
-        -c $Configuration -r win-x64 --self-contained true `
-        -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true `
-        -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none `
-        -o $staging --nologo -v quiet
-    Invoke-Checked $description
-
-    $produced = Join-Path $staging $producedName
-    if (-not (Test-Path $produced)) { throw "$description produced no executable." }
-
-    Copy-WithRetry $produced (Join-Path $distOut $distName)
-    Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
-
-    return [math]::Round((Get-Item (Join-Path $distOut $distName)).Length / 1MB, 1)
-}
-
-Write-Step "Packing the server into one file"
-$packedSize = Publish-SingleFile (Join-Path $repoRoot 'src\ScanBridge.Server\ScanBridge.Server.csproj') `
-    'ScanBridge.Server.exe' 'ScanBridge-Server.exe' 'Server single-file publish'
-Write-Host "    build\dist\ScanBridge-Server.exe  ($packedSize MB, carries both data sources)"
+Write-Step "Packing the server setup into one file"
+$packedSize = Publish-SingleFile (Join-Path $repoRoot 'src\RemoteBridge.ServerSetup\RemoteBridge.ServerSetup.csproj') `
+    'RemoteBridge-Server.exe' 'RemoteBridge-Server.exe' 'Server setup single-file publish'
+Write-Host "    build\dist\RemoteBridge-Server.exe  ($packedSize MB, carries ScanBridge-Server.exe and PrintBridge-Server.exe)"
 
 Write-Step "Packing the client into one file"
 $clientSize = Publish-SingleFile (Join-Path $repoRoot 'src\ScanBridge.Client\ScanBridge.Client.csproj') `
-    'ScanBridge.Client.exe' 'ScanBridge-Client.exe' 'Client single-file publish'
-Write-Host "    build\dist\ScanBridge-Client.exe  ($clientSize MB, carries the add-in and the 32-bit host)"
+    'RemoteBridge-Client.exe' 'RemoteBridge-Client.exe' 'Client single-file publish'
+Write-Host "    build\dist\RemoteBridge-Client.exe  ($clientSize MB, carries both add-ins and the 32-bit host)"
 
 # The payload has to be inside, not merely intended to be. A build that missed it looks
 # identical from outside and fails at the last step of an install, on somebody else's machine.
-Write-Step "Checking both installers carry their payload"
-foreach ($installer in @('ScanBridge-Server.exe', 'ScanBridge-Client.exe')) {
-    $probe = Join-Path $env:TEMP "rs-payload-check-$([guid]::NewGuid().ToString('N').Substring(0,8))"
-    & (Join-Path $distOut $installer) --extract $probe | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "$installer carries no payload (exit $LASTEXITCODE)." }
-
-    $carried = @(Get-ChildItem $probe -Recurse -File)
-    Write-Host "    $installer : $($carried.Count) file(s)"
-    Remove-Item $probe -Recurse -Force -ErrorAction SilentlyContinue
-}
+# Check-Dist.ps1 is the gate: exactly the two files, all four plugins in the client, both engines
+# in the server setup. CI runs the same script as its own step.
+Write-Step "Checking what ships"
+& (Join-Path $scriptRoot 'Check-Dist.ps1') -DistDir $distOut -EnginesDir $enginesOut
+Invoke-Checked "Check-Dist"
 
 # ---------------------------------------------------------------- icon on the binaries
 
@@ -353,34 +400,40 @@ foreach ($installer in @('ScanBridge-Server.exe', 'ScanBridge-Client.exe')) {
 
 Write-Step "Checking the mark is on the binaries"
 
-$icoPath = Join-Path $repoRoot 'assets\scanbridge.ico'
-if (-not (Test-Path $icoPath)) { throw "assets\scanbridge.ico is missing." }
+function Read-IconFrames($icoName) {
+    $icoPath = Join-Path $repoRoot "assets\$icoName"
+    if (-not (Test-Path $icoPath)) { throw "assets\$icoName is missing." }
 
-$ico = [IO.File]::ReadAllBytes($icoPath)
-if ([BitConverter]::ToUInt16($ico, 0) -ne 0 -or [BitConverter]::ToUInt16($ico, 2) -ne 1) {
-    throw "assets\scanbridge.ico is not a valid icon file."
-}
-
-$frames = @()
-$frameCount = [BitConverter]::ToUInt16($ico, 4)
-for ($i = 0; $i -lt $frameCount; $i++) {
-    $entry = 6 + $i * 16
-    $width = $ico[$entry]; if ($width -eq 0) { $width = 256 }
-    $size = [BitConverter]::ToUInt32($ico, $entry + 8)
-    $offset = [BitConverter]::ToUInt32($ico, $entry + 12)
-    $frames += [pscustomobject]@{
-        Width = $width
-        Bytes = $ico[$offset..($offset + $size - 1)]
+    $ico = [IO.File]::ReadAllBytes($icoPath)
+    if ([BitConverter]::ToUInt16($ico, 0) -ne 0 -or [BitConverter]::ToUInt16($ico, 2) -ne 1) {
+        throw "assets\$icoName is not a valid icon file."
     }
+
+    $result = @()
+    $frameCount = [BitConverter]::ToUInt16($ico, 4)
+    for ($i = 0; $i -lt $frameCount; $i++) {
+        $entry = 6 + $i * 16
+        $width = $ico[$entry]; if ($width -eq 0) { $width = 256 }
+        $size = [BitConverter]::ToUInt32($ico, $entry + 8)
+        $offset = [BitConverter]::ToUInt32($ico, $entry + 12)
+        $result += [pscustomobject]@{
+            Width = $width
+            Bytes = $ico[$offset..($offset + $size - 1)]
+        }
+    }
+    return $result
 }
 
+# The suite executables carry the suite mark; the 32-bit scan host is a ScanBridge part.
 $iconTargets = @(
-    (Join-Path $distOut 'ScanBridge-Server.exe'),
-    (Join-Path $distOut 'ScanBridge-Client.exe'),
-    (Join-Path $payloadOut 'ScanBridge.ScanHost.exe')
+    [pscustomobject]@{ Ico = 'remotebridge.ico'; Path = (Join-Path $distOut 'RemoteBridge-Server.exe') },
+    [pscustomobject]@{ Ico = 'remotebridge.ico'; Path = (Join-Path $distOut 'RemoteBridge-Client.exe') },
+    [pscustomobject]@{ Ico = 'scanbridge.ico';   Path = (Join-Path $payloadOut 'ScanBridge.ScanHost.exe') }
 )
 
-foreach ($target in $iconTargets) {
+foreach ($iconTarget in $iconTargets) {
+    $target = $iconTarget.Path
+    $frames = Read-IconFrames $iconTarget.Ico
     if (-not (Test-Path $target)) { throw "expected $target to exist by now." }
 
     $bytes = [IO.File]::ReadAllBytes($target)
@@ -441,8 +494,8 @@ Write-Host ""
 Write-Host "Build complete." -ForegroundColor Green
 Write-Host ""
 Write-Host "  What you ship:" -ForegroundColor Green
-Write-Host "    $distOut\ScanBridge-Server.exe --install     (on the server, as administrator)"
-Write-Host "    $distOut\ScanBridge-Client.exe --install     (on the PC with the scanner, NOT elevated)"
+Write-Host "    $distOut\RemoteBridge-Server.exe --install [--scan] [--print]   (on the server, as administrator)"
+Write-Host "    $distOut\RemoteBridge-Client.exe --install                       (on the PC, NOT elevated)"
 Write-Host ""
 Write-Host "  Developer payloads, with the diagnostic tools:"
 Write-Host "    $clientOut"

@@ -21,6 +21,8 @@ namespace ScanBridge.Agent;
 /// Within a connection, frames are tagged with the stream id of the data source that sent
 /// them, so several applications on the server can scan concurrently.
 /// </summary>
+// NOTE: the authentication code here (AuthenticateAsync, VerifyAgainstTheStoredSecret,
+// CallerIsThisUser) is duplicated on purpose in PrintBridge.Core.PrintAgentHost; a fix must go in both.
 [SupportedOSPlatform("windows")]
 public sealed class AgentHost : IAsyncDisposable
 {

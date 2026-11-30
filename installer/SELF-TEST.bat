@@ -65,7 +65,7 @@ echo   [2/5] Checking the ScanBridge tray app...
 REM /fo csv is deliberate. The default table output truncates the Image Name column at 25
 REM characters, so a name longer than that never matches and the check reports "not running"
 REM about a process that is running perfectly well. CSV prints the whole name, quoted.
-tasklist /fi "imagename eq ScanBridge.Client.exe" /fo csv /nh 2>nul | find /i "ScanBridge.Client" >nul
+tasklist /fi "imagename eq RemoteBridge-Client.exe" /fo csv /nh 2>nul | find /i "RemoteBridge-Client" >nul
 if errorlevel 1 (
     echo.
     echo   The ScanBridge tray app is NOT running on this PC.

@@ -22,6 +22,7 @@ public partial class ScanPreviewWindow : Window
     public ScanPreviewWindow(byte[] page, string encoding, int bytes)
     {
         InitializeComponent();
+        ScanBridge.Common.Ui.ThemeManager.Attach(this);
 
         BitmapImage? image = Decode(page);
 

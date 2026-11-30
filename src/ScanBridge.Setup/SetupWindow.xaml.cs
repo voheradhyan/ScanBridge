@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Threading;
 using MessageBox = System.Windows.MessageBox;
 using ScanBridge.Common;
+using ScanBridge.Common.Ui;
 
 namespace ScanBridge.Setup;
 
@@ -27,13 +28,19 @@ public partial class SetupWindow : Window
     {
         _plan = plan;
         InitializeComponent();
+        ThemeManager.Attach(this); // dark mode and live theme changes follow Windows
 
-        Title = $"{plan.ProductName} Setup";
+        Title = $"RemoteBridge Suite - {plan.ProductName} Setup";
         TitleText.Text = plan.ProductName;
         VersionText.Text = AddRemovePrograms.Version;
         SummaryText.Text = plan.Summary;
 
         FolderBox.Text = plan.ExistingInstall() ?? plan.DefaultDirectory;
+
+        ComponentsPanel.Visibility = plan.OffersComponents ? Visibility.Visible : Visibility.Collapsed;
+        FolderLabel.Visibility = FolderRow.Visibility =
+            plan.ChoosesFolder ? Visibility.Visible : Visibility.Collapsed;
+        DesktopCheck.Visibility = plan.OffersDesktopShortcut ? Visibility.Visible : Visibility.Collapsed;
 
         StartupCheck.Visibility = plan.OffersStartWithWindows ? Visibility.Visible : Visibility.Collapsed;
         ElevationNote.Visibility = plan.RequiresElevation && !IsElevated
@@ -59,7 +66,9 @@ public partial class SetupWindow : Window
     private SetupChoices Choices => new(
         FolderBox.Text.Trim(),
         DesktopCheck.IsChecked == true,
-        _plan.OffersStartWithWindows && StartupCheck.IsChecked == true);
+        _plan.OffersStartWithWindows && StartupCheck.IsChecked == true,
+        ScanningCheck.IsChecked == true,
+        PrintingCheck.IsChecked == true);
 
     // ------------------------------------------------------------------ actions
 
@@ -91,7 +100,15 @@ public partial class SetupWindow : Window
     {
         if (_busy) return;
 
-        if (string.IsNullOrWhiteSpace(FolderBox.Text))
+        if (_plan.OffersComponents && !ScanningCheck.IsChecked.GetValueOrDefault()
+                                   && !PrintingCheck.IsChecked.GetValueOrDefault())
+        {
+            MessageBox.Show(this, "Choose Scanning, Printing or both.", Title,
+                            MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (_plan.ChoosesFolder && string.IsNullOrWhiteSpace(FolderBox.Text))
         {
             MessageBox.Show(this, "Choose a folder to install into.", Title,
                             MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -160,6 +177,8 @@ public partial class SetupWindow : Window
         FolderBox.IsEnabled = false;
         DesktopCheck.IsEnabled = false;
         StartupCheck.IsEnabled = false;
+        ScanningCheck.IsEnabled = false;
+        PrintingCheck.IsEnabled = false;
 
         LogText.Text = string.Empty;
         LogPanel.Visibility = Visibility.Visible;

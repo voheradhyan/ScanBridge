@@ -21,4 +21,9 @@
     <ProjectReference Include="..\ScanBridge.Protocol\ScanBridge.Protocol.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- AddRemovePrograms.VersionForTest is for the screenshot tests only. -->
+    <InternalsVisibleTo Include="RemoteBridge.Tests.WindowsUi" />
+  </ItemGroup>
+
 </Project>

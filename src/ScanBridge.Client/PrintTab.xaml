@@ -1,0 +1,147 @@
+<UserControl x:Class="ScanBridge.Client.PrintTab"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource Rb.Bg}"
+             FontFamily="{DynamicResource Rb.Font}" FontSize="13"
+             Foreground="{DynamicResource Rb.Ink}">
+
+  <!-- The shared RemoteBridge theme is merged here as well as in MainWindow: StaticResource
+       lookups in a user control are resolved while it is built, before it has a parent window.
+       MainWindow lists this control's Resources with ThemeManager.Attach so both follow a live
+       theme change. -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/ScanBridge.Common.Ui;component/Theme.xaml"/>
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,20,24,20">
+    <StackPanel>
+
+      <!-- State of the print side, as a sentence -->
+      <Border Style="{StaticResource Rb.Pill}" Margin="0,0,0,16">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock x:Name="StateGlyph" Style="{StaticResource Rb.Icon}" Margin="0,0,8,0"/>
+          <TextBlock x:Name="StateText" VerticalAlignment="Center"/>
+        </StackPanel>
+      </Border>
+
+      <!-- Printer -->
+      <Border Style="{StaticResource Rb.Card}" Margin="0,0,0,16">
+        <StackPanel>
+          <TextBlock Text="Printer" Style="{StaticResource Rb.Subtitle}" Margin="0,0,0,4"/>
+          <TextBlock Style="{StaticResource Rb.Caption}" Margin="0,0,0,10"
+                     Text="Print jobs from your remote session come out on this PC's printer."/>
+          <ComboBox x:Name="PrinterBox" SelectionChanged="OnPrinterChanged"
+                    DisplayMemberPath="Label"/>
+          <CheckBox x:Name="FollowDefault" Margin="0,12,0,0" Click="OnFollowDefaultClicked"
+                    Style="{StaticResource Rb.Switch}"
+                    Content="Always use the Windows default printer"/>
+          <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+            <TextBlock x:Name="PrinterGlyph" Style="{StaticResource Rb.Icon}" FontSize="14" Margin="0,0,6,0"/>
+            <TextBlock x:Name="PrinterNote" Style="{StaticResource Rb.Caption}" VerticalAlignment="Center"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Settings for the selected printer. Rows the printer cannot honour are collapsed. -->
+      <Border Style="{StaticResource Rb.Card}" Margin="0,0,0,16">
+        <StackPanel>
+          <TextBlock Text="Settings for this printer" Style="{StaticResource Rb.Subtitle}" Margin="0,0,0,4"/>
+          <TextBlock Style="{StaticResource Rb.Caption}" Margin="0,0,0,10"
+                     Text="These apply to every job and override what the application on the server asked for."/>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="140"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0" Text="Copies" VerticalAlignment="Center" Margin="0,0,0,8"/>
+            <TextBox x:Name="CopiesBox" Grid.Row="0" Grid.Column="1" Width="72" HorizontalAlignment="Left"
+                     Padding="10,6" MinHeight="32" Margin="0,0,0,8" TextChanged="OnCopiesChanged"/>
+
+            <TextBlock x:Name="DuplexLabel" Grid.Row="1" Text="Sides" VerticalAlignment="Center" Margin="0,0,0,8"/>
+            <ComboBox x:Name="DuplexBox" Grid.Row="1" Grid.Column="1" Margin="0,0,0,8"
+                      DisplayMemberPath="Label" SelectionChanged="OnSettingChanged"/>
+
+            <TextBlock x:Name="ColorLabel" Grid.Row="2" Text="Colour" VerticalAlignment="Center" Margin="0,0,0,8"/>
+            <ComboBox x:Name="ColorBox" Grid.Row="2" Grid.Column="1" Margin="0,0,0,8"
+                      DisplayMemberPath="Label" SelectionChanged="OnSettingChanged"/>
+
+            <TextBlock x:Name="PaperLabel" Grid.Row="3" Text="Paper size" VerticalAlignment="Center" Margin="0,0,0,8"/>
+            <ComboBox x:Name="PaperBox" Grid.Row="3" Grid.Column="1" Margin="0,0,0,8"
+                      DisplayMemberPath="Label" SelectionChanged="OnSettingChanged"/>
+
+            <TextBlock x:Name="BinLabel" Grid.Row="4" Text="Paper tray" VerticalAlignment="Center" Margin="0,0,0,8"/>
+            <ComboBox x:Name="BinBox" Grid.Row="4" Grid.Column="1" Margin="0,0,0,8"
+                      DisplayMemberPath="Label" SelectionChanged="OnSettingChanged"/>
+
+            <TextBlock Grid.Row="5" Text="Orientation" VerticalAlignment="Center"/>
+            <ComboBox x:Name="OrientationBox" Grid.Row="5" Grid.Column="1"
+                      DisplayMemberPath="Label" SelectionChanged="OnSettingChanged"/>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,20">
+        <Button x:Name="SaveButton" Style="{StaticResource Rb.AccentButton}" Click="OnSave" Margin="0,0,8,0">
+          <TextBlock Text="Save"/>
+        </Button>
+        <Button x:Name="TestButton" Click="OnTestPage">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Style="{StaticResource Rb.Icon}" Text="{StaticResource Glyph.Print}" Margin="0,0,8,0"/>
+            <TextBlock Text="Print test page"/>
+          </StackPanel>
+        </Button>
+        <TextBlock x:Name="SaveNote" Style="{StaticResource Rb.Caption}" VerticalAlignment="Center"
+                   Margin="12,0,0,0" TextWrapping="NoWrap"/>
+      </StackPanel>
+
+      <!-- Recent jobs: the last 20, in memory only -->
+      <TextBlock Text="Recent jobs" Style="{StaticResource Rb.Subtitle}" Margin="2,0,0,4"/>
+      <TextBlock Style="{StaticResource Rb.Caption}" Margin="2,0,0,8"
+                 Text="The last 20 print jobs from your remote session. This list is not kept after you quit."/>
+      <Border Style="{StaticResource Rb.Card}" Padding="0">
+        <Grid>
+          <ListBox x:Name="JobsList" Background="Transparent" BorderThickness="0"
+                   ItemContainerStyle="{StaticResource Rb.ListRow}" MaxHeight="260"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="{Binding Glyph}" Style="{StaticResource Rb.Icon}"
+                             Foreground="{Binding Brush}" Margin="0,0,12,0"/>
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding Document}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Detail}" Style="{StaticResource Rb.Caption}"
+                               TextTrimming="CharacterEllipsis"/>
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" Text="{Binding Result}" Foreground="{Binding Brush}"
+                             VerticalAlignment="Center" Margin="12,0,0,0"/>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock x:Name="NoJobs" Style="{StaticResource Rb.Caption}" Margin="16,14"
+                     Text="Nothing has been printed yet. Jobs from your remote session appear here."/>
+        </Grid>
+      </Border>
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

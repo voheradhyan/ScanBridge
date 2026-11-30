@@ -1,0 +1,18 @@
+<!--
+  RemoteBridge Suite mark. Flat, two-tone: white towers and cable on Bridge Navy, with the
+  deck in Span Teal. Drawn with heavy strokes so it holds at 16 px. ScanBridge and PrintBridge
+  reuse this exact bridge and add the thing each one carries across the deck.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="RemoteBridge">
+  <rect width="512" height="512" rx="92" fill="#214A8C"/>
+
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round" stroke-width="22">
+    <path d="M152 130V268 M360 130V268"/>
+    <path d="M60 268C100 236 128 190 152 130C190 214 220 236 256 236C292 236 322 214 360 130C384 190 412 236 452 268"/>
+  </g>
+  <rect x="56" y="268" width="400" height="30" rx="15" fill="#2EC4B6"/>
+
+  <!-- Reflection of the span in the water below -->
+  <rect x="136" y="340" width="240" height="22" rx="11" fill="#FFFFFF" opacity="0.35"/>
+  <rect x="196" y="384" width="120" height="22" rx="11" fill="#FFFFFF" opacity="0.2"/>
+</svg>

@@ -13,7 +13,15 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="System.IO.Pipelines" Version="8.0.0" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <!-- The pure plan of the suite server setup. Compiled in rather than referenced: the project that
+       owns it is an executable that pulls in WPF, which these tests have no use for. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\RemoteBridge.ServerSetup\SuiteSetupPlan.cs"
+             Link="Linked\SuiteSetupPlan.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -21,6 +29,9 @@
     <ProjectReference Include="..\..\src\ScanBridge.Common\ScanBridge.Common.csproj" />
     <ProjectReference Include="..\..\src\ScanBridge.Agent\ScanBridge.Agent.csproj" />
     <ProjectReference Include="..\..\src\ScanBridge.Rdp\ScanBridge.Rdp.csproj" />
+    <ProjectReference Include="..\..\src\PrintBridge.Server\PrintBridge.Server.csproj" />
+    <ProjectReference Include="..\..\src\PrintBridge.Core\PrintBridge.Core.csproj" />
+    <ProjectReference Include="..\..\src\PrintBridge.SessionAgent\PrintBridge.SessionAgent.csproj" />
   </ItemGroup>
 
 </Project>

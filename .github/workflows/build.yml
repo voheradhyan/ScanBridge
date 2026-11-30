@@ -13,9 +13,11 @@ on:
 # installer\Build-All.ps1 is the real build. In order, it: checks every TWAIN constant against
 # NAPS2's NTwain.dll (a real TWAIN implementation outside this repository), builds the native
 # TWAIN data source and DVC plugin in both bitnesses, builds and tests the managed solution,
-# runs the native transport test, packs two single-file installers, confirms each one actually
-# carries its embedded payload, and — the step that matters most — asks a genuine twaindsm.dll
+# runs the native transport test, packs the two single-file suite executables (RemoteBridge-Server.exe
+# and RemoteBridge-Client.exe), confirms each one actually carries its embedded payload, and — the step that matters most — asks a genuine twaindsm.dll
 # to discover the freshly built data source.
+#
+# The `package` job below runs Build-All.ps1 -SkipTests, so build\dist is produced and checked in CI.
 #
 # Two of those cannot happen in a hosted runner, and this workflow does not attempt to fake
 # either one:
@@ -53,19 +55,53 @@ jobs:
           dotnet-version: "8.0.x"
 
       - name: Restore
-        run: dotnet restore ScanBridge.sln
+        run: dotnet restore RemoteBridge.sln
 
       - name: Build solution (Release, warnings as errors)
-        run: dotnet build ScanBridge.sln -c Release --no-restore
+        run: dotnet build RemoteBridge.sln -c Release --no-restore
 
       - name: Run unit tests
         run: >
           dotnet test tests\Unit\ScanBridge.Tests.Unit.csproj -c Release --no-build
+          --filter "Category!=Screenshots"
           --logger "console;verbosity=normal"
+
+      - name: Run Windows UI tests
+        run: >
+          dotnet test tests\WindowsUi\RemoteBridge.Tests.WindowsUi.csproj -c Release --no-build
+          --filter "Category!=Screenshots"
+          --logger "console;verbosity=normal"
+
+      # Renders the PC app windows (light and dark) to PNG so the look can be reviewed from the
+      # run. A window that throws while being built or rendered fails the step; how the pixels
+      # look is for a person to judge, so nothing is compared.
+      - name: Render UI screenshots
+        env:
+          SCREENSHOT_DIR: ${{ github.workspace }}\ui-screenshots
+        run: >
+          dotnet test tests\WindowsUi\RemoteBridge.Tests.WindowsUi.csproj -c Release --no-build
+          --filter "Category=Screenshots"
+          --logger "console;verbosity=normal"
+
+      # Each PNG as one base64 line between markers, so the images can be read from the log
+      # without downloading the artifact.
+      - name: Print screenshots
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem "${{ github.workspace }}\ui-screenshots" -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object { "===PNG $($_.Name)==="; [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)); "===END===" }
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots
+          path: ui-screenshots
+          if-no-files-found: warn
 
       - name: Build the TWAIN constant checker
         # No --no-restore here, unlike every other managed step. ConstantCheck is deliberately
-        # not a member of ScanBridge.sln — it is a build gate, not a component, and nothing
+        # not a member of RemoteBridge.sln — it is a build gate, not a component, and nothing
         # ships it — so the solution restore above does not reach it, and it has a
         # PackageReference of its own (System.Reflection.MetadataLoadContext). Building it
         # with --no-restore fails with NETSDK1004, "Assets file ... project.assets.json not
@@ -99,7 +135,7 @@ jobs:
       # by writing this workflow, which is a fair argument for having one.
 
       - name: Build native components, both bitnesses
-        # Builds ScanBridge.ds, ScanBridge.DvcPlugin.dll, and the diagnostic tools (dstest,
+        # Builds ScanBridge.ds, ScanBridge.DvcPlugin.dll, PrintBridge.DvcPlugin.dll, and the diagnostic tools (dstest,
         # dsmenum, dsmprobe, pipetest) for x86 and x64. See native\build.cmd.
         shell: cmd
         run: native\build.cmd both
@@ -121,3 +157,47 @@ jobs:
       - name: Run the native transport test, x86 (no scanner or hardware needed)
         shell: cmd
         run: build\x86\pipetest.exe
+
+      # The PrintBridge DVC plugin is the same plugin.cpp compiled with /DRS_PRODUCT=PrintBridge.
+      # These steps fail if that second pass did not produce a DLL, if it lacks the export mstsc
+      # resolves by name, or if the product define did not reach the channel name. dumpbin is not
+      # on PATH in a plain cmd step (build.cmd sets up the toolchain privately), so the export is
+      # checked with findstr: a named export is stored as plain ASCII in the DLL's export table.
+      # findstr exits non-zero when it finds nothing, and a missing file is an error too.
+      - name: Check the PrintBridge DVC plugin exports VirtualChannelGetInstance, x64
+        shell: cmd
+        run: findstr /C:"VirtualChannelGetInstance" build\x64\PrintBridge.DvcPlugin.dll
+
+      - name: Check the PrintBridge DVC plugin carries its own channel name, x64
+        shell: cmd
+        run: findstr /C:"PrintBridge" build\x64\PrintBridge.DvcPlugin.dll
+
+      - name: Check the PrintBridge DVC plugin carries its own channel name, x86
+        shell: cmd
+        run: findstr /C:"PrintBridge" build\x86\PrintBridge.DvcPlugin.dll
+
+  package:
+    name: Package the suite (build\dist) and check what ships
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      # installer\Build-All.ps1 is the only thing that produces build\dist, so this is where the
+      # dist is checked. Tests are skipped: the managed and native jobs above already run them.
+      # The build itself needs the native DLLs, so it runs the native build too.
+      - name: Build everything and pack build\dist
+        shell: pwsh
+        run: .\installer\Build-All.ps1 -SkipTests
+
+      # build\dist holds exactly RemoteBridge-Server.exe and RemoteBridge-Client.exe, and
+      # RemoteBridge-Client.exe --extract lists all four plugin DLLs. Build-All.ps1 runs the same
+      # script; it is a step of its own here so a failure is named in the run rather than buried
+      # in the build's output.
+      - name: Check build\dist holds exactly the two suite executables and the client carries all four plugins
+        shell: pwsh
+        run: .\installer\Check-Dist.ps1

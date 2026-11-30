@@ -1,0 +1,28 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Light tokens. Every key here must also exist in Tokens.Dark.xaml. -->
+  <SolidColorBrush x:Key="Rb.Bg" Color="#F4F7FB"/>
+  <SolidColorBrush x:Key="Rb.Surface" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="Rb.SurfaceAlt" Color="#EDF2F8"/>
+  <SolidColorBrush x:Key="Rb.Ink" Color="#14233B"/>
+  <SolidColorBrush x:Key="Rb.Muted" Color="#52637C"/>
+  <SolidColorBrush x:Key="Rb.Line" Color="#D6DFEB"/>
+  <SolidColorBrush x:Key="Rb.Hover" Color="#E3EAF4"/>
+  <SolidColorBrush x:Key="Rb.Accent" Color="#214A8C"/>
+  <SolidColorBrush x:Key="Rb.AccentHover" Color="#1A3C73"/>
+  <SolidColorBrush x:Key="Rb.OnAccent" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="Rb.Teal" Color="#2EC4B6"/>
+  <SolidColorBrush x:Key="Rb.Header" Color="#214A8C"/>
+  <SolidColorBrush x:Key="Rb.HeaderInk" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="Rb.HeaderMuted" Color="#C3D4EE"/>
+  <SolidColorBrush x:Key="Rb.Ok" Color="#0B6B5D"/>
+  <SolidColorBrush x:Key="Rb.Warn" Color="#835800"/>
+  <SolidColorBrush x:Key="Rb.Danger" Color="#B42318"/>
+  <SolidColorBrush x:Key="Rb.Focus" Color="#0E7C74"/>
+  <SolidColorBrush x:Key="Rb.FieldBorder" Color="#6B7C95"/>
+  <SolidColorBrush x:Key="Rb.HeaderTile" Color="#1B3A66"/>
+  <SolidColorBrush x:Key="Rb.HeaderTileDim" Color="#152F52"/>
+  <SolidColorBrush x:Key="Rb.HeaderLine" Color="#6F93C8"/>
+  <SolidColorBrush x:Key="Rb.HeaderDim" Color="#8FA6CC"/>
+  <SolidColorBrush x:Key="Rb.HeaderAmber" Color="#E8A33D"/>
+</ResourceDictionary>

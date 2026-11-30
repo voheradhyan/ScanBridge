@@ -10,12 +10,13 @@
     <UseWPF>true</UseWPF>
     <!-- NotifyIcon is the only reliable tray API on Windows; WPF has no equivalent. -->
     <UseWindowsForms>true</UseWindowsForms>
-    <AssemblyName>ScanBridge.Client</AssemblyName>
+    <AssemblyName>RemoteBridge-Client</AssemblyName>
     <RootNamespace>ScanBridge.Client</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <PlatformTarget>x64</PlatformTarget>
-    <AssemblyTitle>ScanBridge Client</AssemblyTitle>
+    <AssemblyTitle>RemoteBridge Client</AssemblyTitle>
+    <Product>RemoteBridge Suite</Product>
   </PropertyGroup>
 
   <!-- What this executable carries and lays down when it installs itself.
@@ -31,12 +32,12 @@
        A file beside the program is not a place that exists once this is packed as a single
        file, and an icon that can go missing from an install is an icon that will. -->
   <PropertyGroup>
-    <ApplicationIcon>..\..\assets\scanbridge.ico</ApplicationIcon>
+    <ApplicationIcon>..\..\assets\remotebridge.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="..\..\assets\scanbridge.ico"
-                      Condition="Exists('..\..\assets\scanbridge.ico')"
+    <EmbeddedResource Include="..\..\assets\remotebridge.ico"
+                      Condition="Exists('..\..\assets\remotebridge.ico')"
                       LogicalName="ScanBridge.Icon.ico" />
   </ItemGroup>
 
@@ -47,15 +48,32 @@
     <EmbeddedResource Include="..\..\build\x86\ScanBridge.DvcPlugin.dll"
                       Condition="Exists('..\..\build\x86\ScanBridge.DvcPlugin.dll')"
                       LogicalName="ScanBridge.Payload.x86/ScanBridge.DvcPlugin.dll" />
+    <!-- The PrintBridge add-in is the same plugin source built with RS_PRODUCT=PrintBridge. It
+         travels under the same resource prefix as the rest of the payload, because EmbeddedPayload
+         reads that one prefix; the product is in the file name. -->
+    <EmbeddedResource Include="..\..\build\x64\PrintBridge.DvcPlugin.dll"
+                      Condition="Exists('..\..\build\x64\PrintBridge.DvcPlugin.dll')"
+                      LogicalName="ScanBridge.Payload.x64/PrintBridge.DvcPlugin.dll" />
+    <EmbeddedResource Include="..\..\build\x86\PrintBridge.DvcPlugin.dll"
+                      Condition="Exists('..\..\build\x86\PrintBridge.DvcPlugin.dll')"
+                      LogicalName="ScanBridge.Payload.x86/PrintBridge.DvcPlugin.dll" />
     <EmbeddedResource Include="..\..\build\payload\x86\ScanBridge.ScanHost.exe"
                       Condition="Exists('..\..\build\payload\x86\ScanBridge.ScanHost.exe')"
                       LogicalName="ScanBridge.Payload.x86/ScanBridge.ScanHost.exe" />
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The window screenshot tests build these windows directly. -->
+    <InternalsVisibleTo Include="RemoteBridge.Tests.WindowsUi" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\ScanBridge.Setup\ScanBridge.Setup.csproj" />
     <ProjectReference Include="..\ScanBridge.Agent\ScanBridge.Agent.csproj" />
     <ProjectReference Include="..\ScanBridge.Common\ScanBridge.Common.csproj" />
+    <ProjectReference Include="..\ScanBridge.Common.Ui\ScanBridge.Common.Ui.csproj" />
+    <ProjectReference Include="..\PrintBridge.Core\PrintBridge.Core.csproj" />
+    <ProjectReference Include="..\PrintBridge.Printing\PrintBridge.Printing.csproj" />
     <ProjectReference Include="..\ScanBridge.Protocol\ScanBridge.Protocol.csproj" />
     <ProjectReference Include="..\ScanBridge.Rdp\ScanBridge.Rdp.csproj" />
     <!-- The 64-bit scan host runs as a role of this application; see App.OnStartup. -->

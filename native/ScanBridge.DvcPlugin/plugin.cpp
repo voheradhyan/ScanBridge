@@ -52,14 +52,14 @@ public:
             // follow the impersonated identity — yielding a valid secret belonging to the wrong
             // user, and a link the tray agent refuses for no visible reason.
             std::vector<uint8_t> secret =
-                loadProtectedSecretOnCleanThread(L"Software\\ScanBridge", L"Secret");
+                loadProtectedSecretOnCleanThread(kSecretKeyPath, L"Secret");
 
             RS_LOG_INFO("shared secret loaded: key %s, user %S (calling thread impersonating: %s)",
                         secretFingerprint(secret).c_str(),
                         processUserSid().c_str(),
                         threadIsImpersonating() ? "yes" : "no");
 
-            pipe_.connect(kAgentPipeName, 5000);
+            pipe_.connect(kAgentPipeName, 5000, /*verifyServerIsSameUser=*/true);
 
             const uint32_t capabilities =
                 static_cast<uint32_t>(PeerCaps::FlowControl) |
@@ -105,8 +105,10 @@ public:
             static_cast<uint16_t>(data[2]) | (static_cast<uint16_t>(data[3]) << 8));
 
         // FlowCredit rides alongside the page data - one per data frame - so it belongs with it
-        // at DEBUG rather than among the few lines that describe what the scan did.
-        if (type == rs::MsgType::ScanPageData || type == rs::MsgType::FlowCredit) {
+        // at DEBUG rather than among the few lines that describe what the scan did. A print job's
+        // data frames (32 KB each) are the same: a 100 MB job would otherwise write ~3,000 INFO lines.
+        if (type == rs::MsgType::ScanPageData || type == rs::MsgType::PrintJobData ||
+            type == rs::MsgType::FlowCredit) {
             RS_LOG_DEBUG("%s: bulk, %lu bytes", direction, static_cast<unsigned long>(size));
             return;
         }
@@ -363,7 +365,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         // where the mapping was already correct; the reads also name their hive explicitly.
         RegDisablePredefinedCache();
 
-        RS_LOG_INFO("ScanBridge DVC plugin loaded into pid %lu", GetCurrentProcessId());
+        RS_LOG_INFO(RS_PRODUCT_A " DVC plugin loaded into pid %lu", GetCurrentProcessId());
     }
     return TRUE;
 }

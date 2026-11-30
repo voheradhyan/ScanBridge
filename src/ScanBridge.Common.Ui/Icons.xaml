@@ -1,0 +1,75 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+  <!--
+    Icons. Glyphs come from the font Windows already ships: Segoe Fluent Icons on Windows 11,
+    Segoe MDL2 Assets on Windows 10. The code points below exist in both. WPF falls back per
+    character through the family list, so one FontFamily value covers both systems.
+    Never use emoji for icons; NoEmojiInUiTest enforces it.
+
+    Use:  <TextBlock Style="{StaticResource Rb.Icon}" Text="{StaticResource Glyph.Print}"/>
+  -->
+  <FontFamily x:Key="Rb.IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+  <sys:String x:Key="Glyph.Scan">&#xE722;</sys:String>
+  <sys:String x:Key="Glyph.Print">&#xE749;</sys:String>
+  <sys:String x:Key="Glyph.Document">&#xE8A5;</sys:String>
+  <sys:String x:Key="Glyph.Folder">&#xE8B7;</sys:String>
+  <sys:String x:Key="Glyph.Settings">&#xE713;</sys:String>
+  <sys:String x:Key="Glyph.Connected">&#xE839;</sys:String>
+  <sys:String x:Key="Glyph.Ok">&#xE73E;</sys:String>
+  <sys:String x:Key="Glyph.Error">&#xEA39;</sys:String>
+  <sys:String x:Key="Glyph.Warning">&#xE7BA;</sys:String>
+  <sys:String x:Key="Glyph.Info">&#xE946;</sys:String>
+  <sys:String x:Key="Glyph.Sync">&#xE895;</sys:String>
+  <sys:String x:Key="Glyph.Cancel">&#xE711;</sys:String>
+  <sys:String x:Key="Glyph.Delete">&#xE74D;</sys:String>
+  <sys:String x:Key="Glyph.Refresh">&#xE72C;</sys:String>
+  <sys:String x:Key="Glyph.ChevronDown">&#xE70D;</sys:String>
+  <sys:String x:Key="Glyph.More">&#xE712;</sys:String>
+
+  <Style x:Key="Rb.Icon" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource Rb.IconFont}"/>
+    <Setter Property="FontSize" Value="16"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+
+  <!-- The suite mark (assets/remotebridge.svg) as vector art, 512 x 512 units. -->
+  <DrawingImage x:Key="Rb.Logo">
+    <DrawingImage.Drawing>
+      <DrawingGroup>
+        <GeometryDrawing Brush="#214A8C">
+          <GeometryDrawing.Geometry>
+            <RectangleGeometry Rect="0,0,512,512" RadiusX="92" RadiusY="92"/>
+          </GeometryDrawing.Geometry>
+        </GeometryDrawing>
+        <GeometryDrawing>
+          <GeometryDrawing.Pen>
+            <Pen Brush="#FFFFFF" Thickness="22" StartLineCap="Round" EndLineCap="Round" LineJoin="Round"/>
+          </GeometryDrawing.Pen>
+          <GeometryDrawing.Geometry>
+            <GeometryGroup>
+              <PathGeometry Figures="M152,130 V268 M360,130 V268"/>
+              <PathGeometry Figures="M60,268 C100,236 128,190 152,130 C190,214 220,236 256,236 C292,236 322,214 360,130 C384,190 412,236 452,268"/>
+            </GeometryGroup>
+          </GeometryDrawing.Geometry>
+        </GeometryDrawing>
+        <GeometryDrawing Brush="#2EC4B6">
+          <GeometryDrawing.Geometry>
+            <RectangleGeometry Rect="56,268,400,30" RadiusX="15" RadiusY="15"/>
+          </GeometryDrawing.Geometry>
+        </GeometryDrawing>
+        <GeometryDrawing Brush="#59FFFFFF">
+          <GeometryDrawing.Geometry>
+            <RectangleGeometry Rect="136,340,240,22" RadiusX="11" RadiusY="11"/>
+          </GeometryDrawing.Geometry>
+        </GeometryDrawing>
+        <GeometryDrawing Brush="#33FFFFFF">
+          <GeometryDrawing.Geometry>
+            <RectangleGeometry Rect="196,384,120,22" RadiusX="11" RadiusY="11"/>
+          </GeometryDrawing.Geometry>
+        </GeometryDrawing>
+      </DrawingGroup>
+    </DrawingImage.Drawing>
+  </DrawingImage>
+</ResourceDictionary>

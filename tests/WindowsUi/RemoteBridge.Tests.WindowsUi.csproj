@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests that need WPF / System.Printing. Kept apart from tests/Unit so that project keeps
+       building on Linux; CI runs this one on Windows. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <!-- The client executable is x64-only; match it so the reference does not warn. -->
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>RemoteBridge.Tests.WindowsUi</AssemblyName>
+    <RootNamespace>RemoteBridge.Tests.WindowsUi</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The WPF SDK drops these two from the implicit usings. -->
+    <Using Include="System.IO" />
+    <Using Include="System.Threading" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PrintBridge.Printing\PrintBridge.Printing.csproj" />
+    <ProjectReference Include="..\..\src\PrintBridge.Core\PrintBridge.Core.csproj" />
+    <!-- The windows the screenshot tests render. -->
+    <ProjectReference Include="..\..\src\ScanBridge.Client\ScanBridge.Client.csproj" />
+    <ProjectReference Include="..\..\src\ScanBridge.Setup\ScanBridge.Setup.csproj" />
+    <ProjectReference Include="..\..\src\RemoteBridge.ServerSetup\RemoteBridge.ServerSetup.csproj" />
+    <ProjectReference Include="..\..\src\ScanBridge.Common.Ui\ScanBridge.Common.Ui.csproj" />
+    <ProjectReference Include="..\..\src\ScanBridge.Agent\ScanBridge.Agent.csproj" />
+    <ProjectReference Include="..\..\src\ScanBridge.Protocol\ScanBridge.Protocol.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Fixtures\*.xml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

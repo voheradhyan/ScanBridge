@@ -28,6 +28,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ScanBridge.Common\ScanBridge.Common.csproj" />
+    <ProjectReference Include="..\ScanBridge.Common.Ui\ScanBridge.Common.Ui.csproj" />
   </ItemGroup>
 
 </Project>

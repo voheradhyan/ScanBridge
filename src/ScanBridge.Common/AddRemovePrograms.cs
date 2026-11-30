@@ -22,11 +22,16 @@ public static class AddRemovePrograms
     private const string UninstallPath =
         @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
 
+    /// <summary>Set only by the screenshot tests so they show a fixed version. Null in the app.</summary>
+    internal static string? VersionForTest { get; set; }
+
     /// <summary>Version as shipped, without the "+&lt;commit&gt;" the SDK appends.</summary>
     public static string Version
     {
         get
         {
+            if (VersionForTest is { } fixedVersion) return fixedVersion;
+
             string full = Assembly.GetEntryAssembly()
                 ?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
                 ?? "1.0.0";
