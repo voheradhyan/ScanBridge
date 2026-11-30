@@ -67,8 +67,20 @@ public sealed record RemovePort(string PortName) : InstallStep
     public override string Target => PortName;
 }
 
-/// <summary>Deletes a folder this product created. The log folder is never one of these: logs are evidence.</summary>
+/// <summary>Deletes a folder this product created (the job buffer). The log folder is never one of these: logs are evidence.</summary>
 public sealed record RemoveDirectory(string Path) : InstallStep
+{
+    public override string Target => Path;
+}
+
+/// <summary>Deletes one file the installer itself laid down. Never a folder's contents by pattern.</summary>
+public sealed record RemoveFile(string Path) : InstallStep
+{
+    public override string Target => Path;
+}
+
+/// <summary>Removes a folder only if nothing else is in it, so a shared or mis-chosen folder is never emptied.</summary>
+public sealed record RemoveDirectoryIfEmpty(string Path) : InstallStep
 {
     public override string Target => Path;
 }
@@ -107,10 +119,28 @@ public static class ServerInstallPlan
 
     public const string EventSource = "PrintBridge";
 
+    public const string InstallFolderName = "PrintBridge";
+
     public static string ExecutablePath(string installDirectory) => Path.Combine(installDirectory, ProgramFileName);
+
+    /// <summary>
+    /// The install folder is always one this product owns: a folder whose leaf is PrintBridge. A chosen
+    /// folder with another name gets PrintBridge appended, so installing (which secures the folder) and
+    /// uninstalling (which removes what it laid down) can never act on someone else's directory.
+    /// </summary>
+    public static string NormalizeInstallDirectory(string chosen)
+    {
+        // Both separators are recognised so the rule is the same wherever it is evaluated; the product is Windows-only.
+        string trimmed = chosen.TrimEnd('\\', '/');
+        string leaf = trimmed[(trimmed.LastIndexOfAny(new[] { '\\', '/' }) + 1)..];
+        return string.Equals(leaf, InstallFolderName, StringComparison.OrdinalIgnoreCase)
+            ? trimmed
+            : trimmed + "\\" + InstallFolderName;
+    }
 
     public static IReadOnlyList<InstallStep> ForInstall(InstallOptions o)
     {
+        o = o with { InstallDirectory = NormalizeInstallDirectory(o.InstallDirectory) };
         var steps = new List<InstallStep>();
 
         if (!o.XpsFeatureEnabled) steps.Add(new EnableXpsFeature(XpsFeatureName));
@@ -126,7 +156,12 @@ public static class ServerInstallPlan
     /// Reverses the install, last thing first. The XPS Services feature stays on: other software
     /// may use it, and removing a Windows feature is not ours to do.
     /// </summary>
-    public static IReadOnlyList<InstallStep> ForUninstall(InstallOptions o) => new InstallStep[]
+    public static IReadOnlyList<InstallStep> ForUninstall(InstallOptions o) => Reverse(o with
+    {
+        InstallDirectory = NormalizeInstallDirectory(o.InstallDirectory),
+    });
+
+    private static IReadOnlyList<InstallStep> Reverse(InstallOptions o) => new InstallStep[]
     {
         new RemoveSetting(SettingsKey),
         new RemoveEventSource(EventSource),
@@ -134,6 +169,7 @@ public static class ServerInstallPlan
         new RemovePrinter(PrinterName),
         new RemovePort(PortName),
         new RemoveDirectory(o.BufferDirectory),
-        new RemoveDirectory(o.InstallDirectory),
+        new RemoveFile(ExecutablePath(o.InstallDirectory)),
+        new RemoveDirectoryIfEmpty(o.InstallDirectory),
     };
 }

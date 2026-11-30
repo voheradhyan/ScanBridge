@@ -53,9 +53,9 @@ The installer:
 - registers and starts the PrintBridge service (LocalSystem). It runs beside the ScanBridge
   service; they do not share a process, a pipe, a folder or a registry key.
 
-By default each user's session agent also makes PrintBridge that user's default printer at logon.
+By default each user's session agent also makes PrintBridge that user's default printer each time they connect.
 A per-server setting turns this off: set the DWORD `HKLM\SOFTWARE\PrintBridge\SetDefaultPrinter`
-to `0` (the installer writes `1` if the value is missing and keeps an existing one); it applies at each user's next logon.
+to `0` (the installer writes `1` if the value is missing and keeps an existing one); it is applied each time the user connects (when their session agent starts).
 
 Run **`PB-CHECK-SERVER.bat`** afterwards. It changes nothing and says plainly what is wrong.
 

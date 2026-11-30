@@ -74,7 +74,8 @@ public sealed class ServerInstallerPlanTests
             s => Assert.IsType<RemovePrinter>(s),   // the printer before its port: a port in use cannot be deleted
             s => Assert.IsType<RemovePort>(s),
             s => Assert.Equal(Options().BufferDirectory, Assert.IsType<RemoveDirectory>(s).Path),
-            s => Assert.Equal(Options().InstallDirectory, Assert.IsType<RemoveDirectory>(s).Path));
+            s => Assert.Equal(Path.Combine(Options().InstallDirectory, "PrintBridge-Server.exe"), Assert.IsType<RemoveFile>(s).Path),
+            s => Assert.Equal(Options().InstallDirectory, Assert.IsType<RemoveDirectoryIfEmpty>(s).Path));
     }
 
     [Fact]
@@ -127,13 +128,50 @@ public sealed class ServerInstallerPlanTests
         if (failure) Assert.Contains("out of paper", written[0]);
     }
 
-    [Fact]
-    public void Event_log_failure_is_survived()
+    private sealed class Capture : Serilog.Core.ILogEventSink
     {
-        var reporter = new FinalResultReporter(Serilog.Core.Logger.None,
+        public List<Serilog.Events.LogEvent> Events { get; } = new();
+        public void Emit(Serilog.Events.LogEvent logEvent) => Events.Add(logEvent);
+    }
+
+    [Fact]
+    public void Event_log_failure_is_survived_and_recorded_in_the_log()
+    {
+        var sink = new Capture();
+        using var log = new Serilog.LoggerConfiguration().MinimumLevel.Debug().WriteTo.Sink(sink).CreateLogger();
+        var reporter = new FinalResultReporter(log,
             _ => throw new System.Security.SecurityException("source not registered"));
 
         reporter.Report(new PrintResultMessage(7, PrintStatus.PrinterError, 0, "offline"));
+
+        Assert.Contains(sink.Events, e => e.Level == Serilog.Events.LogEventLevel.Error);
+        Assert.Contains(sink.Events, e => e.Level == Serilog.Events.LogEventLevel.Warning
+            && e.RenderMessage().Contains("source not registered"));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Tools", @"C:\Tools\PrintBridge")]
+    [InlineData(@"C:\Tools\", @"C:\Tools\PrintBridge")]
+    [InlineData(@"C:\Program Files\PrintBridge", @"C:\Program Files\PrintBridge")]
+    [InlineData(@"C:\Program Files\printbridge\", @"C:\Program Files\printbridge")]
+    public void Install_folder_always_has_the_PrintBridge_leaf(string chosen, string expected)
+    {
+        Assert.Equal(expected, ServerInstallPlan.NormalizeInstallDirectory(chosen));
+    }
+
+    [Fact]
+    public void Plans_act_only_on_the_PrintBridge_folder_for_an_arbitrary_chosen_folder()
+    {
+        var o = new InstallOptions(@"C:\Tools", Path.Combine("C", "spool"), true);
+
+        var install = Assert.Single(ServerInstallPlan.ForInstall(o).OfType<InstallService>());
+        Assert.EndsWith(@"\PrintBridge", install.InstallDirectory);
+
+        var uninstall = ServerInstallPlan.ForUninstall(o);
+        Assert.Equal(@"C:\Tools\PrintBridge", Assert.Single(uninstall.OfType<RemoveDirectoryIfEmpty>()).Path);
+        // No step removes an install folder recursively, so nothing else in it can be deleted.
+        Assert.Single(uninstall.OfType<RemoveDirectory>());
+        Assert.Equal(o.BufferDirectory, uninstall.OfType<RemoveDirectory>().Single().Path);
     }
 
     [Theory]

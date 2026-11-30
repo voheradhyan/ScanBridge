@@ -43,7 +43,7 @@ public static class ServerInstaller
             if (string.IsNullOrWhiteSpace(image)) return null;
             string exe = image.Trim().Trim('"');
             return Path.GetFileName(exe).Equals(ServerInstallPlan.ProgramFileName, StringComparison.OrdinalIgnoreCase)
-                ? Path.GetDirectoryName(exe)
+                ? Path.GetDirectoryName(exe)   // normalised by the plan; only the exe and an empty folder are ever removed
                 : null;   // not ours: leave whatever it is alone
         }
         catch (Exception)
@@ -62,7 +62,7 @@ public static class ServerInstaller
             return 5;
         }
 
-        string target = installDirectory ?? DefaultInstallDirectory;
+        string target = ServerInstallPlan.NormalizeInstallDirectory(installDirectory ?? DefaultInstallDirectory);
 
         try
         {
@@ -139,7 +139,7 @@ public static class ServerInstaller
                 break;
 
             case AddSpoolPort p:
-                Winspool.AddLocalPort(p.PortName);
+                Winspool.EnsureLocalPort(p.PortName);
                 Console.WriteLine($"  port         {p.PortName}");
                 break;
 
@@ -188,6 +188,30 @@ public static class ServerInstaller
 
             case RemoveDirectory d:
                 RemoveFolder(d.Path);
+                break;
+
+            case RemoveFile f:
+                if (File.Exists(f.Path))
+                {
+                    try { File.Delete(f.Path); Console.WriteLine($"  removed      {f.Path}"); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // Running from it (this very process): nothing else to do, the folder step then keeps it.
+                        Console.WriteLine($"  left         {f.Path} ({ex.Message})");
+                    }
+                }
+                break;
+
+            case RemoveDirectoryIfEmpty d:
+                if (Directory.Exists(d.Path) && !Directory.EnumerateFileSystemEntries(d.Path).Any())
+                {
+                    Directory.Delete(d.Path);
+                    Console.WriteLine($"  removed      {d.Path}");
+                }
+                else if (Directory.Exists(d.Path))
+                {
+                    Console.WriteLine($"  left         {d.Path} (not empty)");
+                }
                 break;
 
             default:
@@ -259,10 +283,11 @@ public static class ServerInstaller
 
         // LocalSystem is required: WTSQueryUserToken and CreateProcessAsUser need SeTcbPrivilege to
         // launch the per-session agent. Depends on the spooler, whose port this service serves.
-        Run("sc.exe", $"create {s.ServiceName} binPath= \"\\\"{s.ExecutablePath}\\\"\" start= auto " +
-                      $"obj= LocalSystem DisplayName= \"{DisplayName}\" depend= Spooler");
-        Run("sc.exe", $"description {s.ServiceName} \"{Description}\"");
-        Run("sc.exe", $"failure {s.ServiceName} reset= 86400 actions= restart/5000/restart/10000/restart/30000");
+        RunChecked("sc.exe", $"create {s.ServiceName} binPath= \"\\\"{s.ExecutablePath}\\\"\" start= auto " +
+                             $"obj= LocalSystem DisplayName= \"{DisplayName}\" depend= Spooler", "create the service");
+        RunChecked("sc.exe", $"description {s.ServiceName} \"{Description}\"", "set the service description");
+        RunChecked("sc.exe", $"failure {s.ServiceName} reset= 86400 actions= restart/5000/restart/10000/restart/30000",
+                   "set the service recovery actions");
         Console.WriteLine($"  service      {s.ServiceName}");
     }
 
@@ -335,34 +360,64 @@ public static class ServerInstaller
                     Console.Error.WriteLine($"  could not stop the running service: {ex.Message}");
                 }
 
-                // sc delete is asynchronous; the files stay locked until every handle closes.
-                Run("sc.exe", $"delete {ServerInstallPlan.ServiceName}");
-                Thread.Sleep(2000);
+                // sc delete is asynchronous: the service stays "marked for deletion" until every handle closes.
+                int exit = Run("sc.exe", $"delete {ServerInstallPlan.ServiceName}");
+                if (exit != 0 && exit != ErrorServiceMarkedForDelete)
+                    throw new InvalidOperationException($"sc delete failed (exit code {exit}).");
+                WaitUntilServiceGone();
             }
         }
 
         // Session agents outlive the service: they run in users' sessions. One left behind would keep
         // serving a pipe the next service never feeds. Matched by this product's own image name only,
         // and never this process (the two roles share one executable).
-        foreach (Process agent in Process.GetProcessesByName(
-                     Path.GetFileNameWithoutExtension(ServerInstallPlan.ProgramFileName)))
+        foreach (int pid in LeftoverAgentPids())
         {
             try
             {
-                if (agent.Id == Environment.ProcessId) continue;
+                using Process agent = Process.GetProcessById(pid);
                 agent.Kill();
                 agent.WaitForExit(5000);
-                Console.WriteLine($"  stopped a leftover session agent (pid {agent.Id})");
+                Console.WriteLine($"  stopped a leftover session agent (pid {pid})");
             }
             catch (Exception)
             {
-                // Another user's session. The service replaces it when that user reconnects.
-            }
-            finally
-            {
-                agent.Dispose();
+                // Gone already, or another user's session. The service replaces it when that user reconnects.
             }
         }
+    }
+
+    private const int ErrorServiceMarkedForDelete = 1072;
+    private const int ErrorServiceDoesNotExist = 1060;
+
+    /// <summary>Polls until the service no longer exists, instead of guessing how long Windows takes.</summary>
+    private static void WaitUntilServiceGone()
+    {
+        DateTime deadline = DateTime.UtcNow.AddSeconds(30);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (Run("sc.exe", $"query {ServerInstallPlan.ServiceName}") == ErrorServiceDoesNotExist) return;
+            Thread.Sleep(500);
+        }
+
+        throw new InvalidOperationException(
+            "The PrintBridge service is still marked for deletion. Close the Services console and Event " +
+            "Viewer (anything that has it open), then run this again.");
+    }
+
+    /// <summary>
+    /// Session agents by command line, not image name alone: the service and an install run are the same
+    /// executable. This process is never included.
+    /// </summary>
+    private static IEnumerable<int> LeftoverAgentPids()
+    {
+        (int exit, string output, _) = RunPowerShellCapture(
+            "Get-CimInstance Win32_Process -Filter \"Name='" + ServerInstallPlan.ProgramFileName + "'\" | " +
+            "Where-Object { $_.CommandLine -like '*--session-agent*' } | ForEach-Object { $_.ProcessId }");
+        if (exit != 0) yield break;
+
+        foreach (string line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            if (int.TryParse(line, out int pid) && pid != Environment.ProcessId) yield return pid;
     }
 
     private static void CopySelf(string destination)
@@ -381,7 +436,13 @@ public static class ServerInstaller
         Console.WriteLine($"  program      {destination}");
     }
 
-    private static void Run(string program, string arguments)
+    private static void RunChecked(string program, string arguments, string what)
+    {
+        int exit = Run(program, arguments);
+        if (exit != 0) throw new InvalidOperationException($"Could not {what} ({program} exit code {exit}).");
+    }
+
+    private static int Run(string program, string arguments)
     {
         using var process = Process.Start(new ProcessStartInfo(program, arguments)
         {
@@ -394,6 +455,7 @@ public static class ServerInstaller
         process.StandardOutput.ReadToEnd();
         process.StandardError.ReadToEnd();
         process.WaitForExit();
+        return process.ExitCode;
     }
 
     private static void RunPowerShell(string script) => RunPowerShellCapture(script);

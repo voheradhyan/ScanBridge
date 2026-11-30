@@ -56,6 +56,13 @@ public static class Program
             return 0;
         }
 
+        if (args.Length > 0 && !args.All(a => a.Equals("--console", StringComparison.OrdinalIgnoreCase)))
+        {
+            Console.Error.WriteLine($"Unknown argument: {args[0]}");
+            PrintUsage();
+            return 2;
+        }
+
         RunService(args);
         return 0;
     }

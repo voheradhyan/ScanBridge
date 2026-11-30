@@ -4,8 +4,9 @@
        PrintBridge-Server.exe is the service, the per-session agent launcher (the same executable
        started with the session-agent switch) and its own install and uninstall switches.
 
-       Self-contained and single-file is a publish setting, not a build one (installer\Build-All.ps1
-       passes the win-x64 runtime, self-contained and PublishSingleFile), exactly like ScanBridge-Server.
+       Self-contained and single-file is a publish setting, not a build one: the publish step
+       (added with the suite setup, Task 12) passes the win-x64 runtime, self-contained and
+       PublishSingleFile, as for ScanBridge-Server.
 
        No WPF: this runs as a service. No requireAdministrator manifest either, on purpose: the
        session agent is this same file started as the signed-in user, and a manifest demanding

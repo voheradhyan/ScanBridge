@@ -86,7 +86,8 @@ public sealed class PrintService : ServiceBase
                 // actions restart the service rather than leave a printer that silently does nothing.
                 PrintLog.Logger.Fatal(ex, "The spool port stopped serving.");
                 ExitCode = 1;
-                Stop();
+                // On another thread: OnStop waits for this loop to finish, which it cannot do from inside it.
+                ThreadPool.QueueUserWorkItem(_ => Stop());
             }
         });
     }

@@ -232,6 +232,53 @@ internal static class Winspool
     /// </summary>
     public static void AddLocalPort(string portName) => XcvPort("AddPort", portName, ErrorAlreadyExists);
 
+    [DllImport("winspool.drv", EntryPoint = "EnumPortsW", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool EnumPorts(string? pName, uint level, IntPtr pPorts, uint cbBuf, out uint pcbNeeded, out uint pcReturned);
+
+    /// <summary>True if a port of this name exists (EnumPorts level 1: PORT_INFO_1 is one name pointer).</summary>
+    public static bool PortExists(string portName)
+    {
+        EnumPorts(null, 1, IntPtr.Zero, 0, out uint needed, out _);
+        if (needed == 0) return false;
+
+        IntPtr buffer = Marshal.AllocHGlobal((int)needed);
+        try
+        {
+            if (!EnumPorts(null, 1, buffer, needed, out _, out uint returned))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "EnumPorts");
+
+            for (int i = 0; i < returned; i++)
+            {
+                string? name = Marshal.PtrToStringUni(Marshal.ReadIntPtr(buffer, i * IntPtr.Size));
+                if (string.Equals(name, portName, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+
+            return false;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    /// <summary>
+    /// Makes sure the Local Port exists. Presence is checked with EnumPorts rather than inferred from an
+    /// error code: skip if present, and if AddPort fails, a port that is nonetheless present is success.
+    /// </summary>
+    public static void EnsureLocalPort(string portName)
+    {
+        if (PortExists(portName)) return;
+
+        try
+        {
+            AddLocalPort(portName);
+        }
+        catch (Win32Exception) when (PortExists(portName))
+        {
+            // Created by a concurrent run, or an error code we did not anticipate for "already there".
+        }
+    }
+
     /// <summary>Removes a Local Port. A port that is already gone is not an error; one still used by a printer is.</summary>
     public static void DeleteLocalPort(string portName) => XcvPort("DeletePort", portName, ErrorUnknownPort);
 
