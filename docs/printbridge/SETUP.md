@@ -1,0 +1,125 @@
+# PrintBridge setup
+
+PrintBridge sends a print job from an application running on the Windows Server to a printer
+attached to the user's own PC, through the same Remote Desktop connection the user is already
+working in. The user prints to a printer called **PrintBridge**; the document appears on the PC's
+printer.
+
+```
+App on the server -> printer "PrintBridge" -> spooler -> PrintBridge service
+   -> that user's session agent -> [RDP virtual channel] -> mstsc add-in
+   -> RemoteBridge tray app on the PC -> the PC's printer
+```
+
+## What you need
+
+| | Requirement |
+|---|---|
+| **Client PC** (printer reachable from it) | Windows 10 1809+ or Windows 11 (x64). **Connects with `mstsc.exe`.** `RemoteBridge-Client.exe` is self-contained and carries its own .NET runtime. |
+| **Server** | Windows Server 2019 / 2022 / 2025 (x64), administrator rights to install. `RemoteBridge-Server.exe` is self-contained. |
+| **Printer** | Anything with a working Windows driver on the PC. A label printer works the same way as an office printer. |
+
+> **The client must use `mstsc.exe`.** The Microsoft Store "Windows App" / MSRDC does not load RDP
+> add-ins, so PrintBridge cannot see it. RemoteApp and RDWeb launches use `mstsc.exe` underneath
+> and work normally. See `docs/07-COMPATIBILITY.md`.
+
+## 1. Install the server component
+
+On the server, run **`RemoteBridge-Server.exe`** as administrator. The setup window has two
+checkboxes, **Scanning** and **Printing**. Tick **Printing** (both are on by default).
+
+Unattended:
+
+```bash
+RemoteBridge-Server.exe --install --print
+```
+
+or, using the engine directly:
+
+```bash
+PrintBridge-Server.exe --install
+```
+
+The installer:
+
+- turns on the Windows **XPS Services** feature if it is missing, and stops with a clear message
+  if it cannot;
+- creates a Local Port named `\\.\pipe\PrintBridge.Spool` and one shared printer called
+  **PrintBridge** on the in-box "Microsoft XPS Document Writer v4" driver;
+- creates the job buffer folder `%ProgramData%\PrintBridge\spool`, readable only by SYSTEM and
+  Administrators;
+- registers and starts the PrintBridge service (LocalSystem). It runs beside the ScanBridge
+  service; they do not share a process, a pipe, a folder or a registry key.
+
+By default each user's session agent also makes PrintBridge that user's default printer at logon.
+A per-server setting turns this off.
+
+Run **`PB-CHECK-SERVER.bat`** afterwards. It changes nothing and says plainly what is wrong.
+
+## 2. Install the PC component
+
+On each PC, run **`RemoteBridge-Client.exe`** (not elevated) and tick **Printing**. It registers
+the PrintBridge RDP add-in beside the ScanBridge one, starts the tray app, and starts it at
+sign-in. An existing ScanBridge client install is migrated in place and keeps its settings.
+
+**Close and reopen `mstsc.exe` after installing.** The add-in loads when a Remote Desktop
+connection starts, so a connection that was already open will not have it.
+
+## 3. Pair the PC with the server
+
+PrintBridge has its own pairing key and code, separate from ScanBridge's, so pairing one never
+pairs the other. Use the **Print** tab of the tray app. Transport is the Remote Desktop virtual
+channel; there is no network fallback in this version.
+
+## 4. Choose the printer on the PC
+
+Open the tray app, **Print** tab.
+
+- **No printer chosen:** jobs go to the PC's Windows default printer, using that printer's own
+  defaults. Nothing to configure for the common case.
+- **Choose a printer:** pick any installed printer. Settings are kept per printer in
+  `%LOCALAPPDATA%\PrintBridge\config.json`: copies, one- or two-sided, colour or black and white,
+  paper size, input tray and orientation. The tray list comes from the printer's own capabilities,
+  so only options the printer really has are offered.
+- Switching to a label printer is the same: choose it in the tray, set its paper size, print from
+  the server application.
+
+The PC's settings win over anything the server application asked for. Copies multiply: asking
+for 2 copies in the application and 3 in the tray gives 6. The document's own page size and
+orientation are kept unless an override is set on the PC.
+
+**Print test page** in the tray prints a page through exactly the path a real job takes. The
+tray also lists the last 20 jobs (kept in memory only) with their result.
+
+## 5. Check it end to end
+
+1. Connect with `mstsc.exe`.
+2. In Word (or anything), print to **PrintBridge**.
+3. The page comes out on the PC's printer. The tray shows the job as printed.
+
+If it does not, `PB-SELF-TEST.bat` on the PC separates "printing is broken on the PC" from "the
+Remote Desktop hop is broken", and `TROUBLESHOOTING.md` walks the chain.
+
+## What happens when something is wrong
+
+- **The PC is not connected** (the user is not connected, or the channel is down): the server
+  waits **60 seconds** in case the user is just reconnecting, then fails the job with the status
+  text `PrintBridge: your PC is not connected`, writes an event-log entry, and deletes the job.
+- **The PC's printer fails** (offline, out of paper, driver error): the PC reports the reason.
+  The server logs it and fails the job; the tray shows a notification.
+- A job counts as done on the server once the PC has *received* it. Whether it then printed is
+  shown in the tray and in the event log, not held in the server queue.
+
+## Uninstall
+
+```bash
+RemoteBridge-Server.exe --uninstall
+RemoteBridge-Client.exe --uninstall
+```
+
+The server removes the printer, the port, the service and the buffer folder.
+
+## Before you rely on it: verify job capture on your server
+
+How the server identifies whose job is arriving on the port has to be proven on a real server
+before it is trusted. Follow `docs/printbridge/spike-spool-capture.md`; it takes about an hour.
