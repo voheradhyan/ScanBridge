@@ -48,6 +48,7 @@ public sealed class AgentJobDelivery : IJobDelivery
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(_timeout);
 
+        Task<PrintResultMessage>? answerTask = null;
         Stream? pipe = null;
         FrameChannel? channel = null;
         try
@@ -66,7 +67,7 @@ public sealed class AgentJobDelivery : IJobDelivery
 
             // The first answer can arrive while we are still sending (the PC refused the job), so
             // read it concurrently and stop sending as soon as it does.
-            Task<PrintResultMessage> answer = ReadAnswerAsync(channel, id, deadline.Token);
+            Task<PrintResultMessage> answer = answerTask = ReadAnswerAsync(channel, id, deadline.Token);
 
             uint crc = Crc32.Seed;
             long offset = 0;
@@ -103,6 +104,8 @@ public sealed class AgentJobDelivery : IJobDelivery
         {
             if (channel is not null) await channel.DisposeAsync().ConfigureAwait(false);
             if (pipe is not null) await pipe.DisposeAsync().ConfigureAwait(false);
+            // Observe the reader so a fault in it is never an unobserved task exception.
+            if (answerTask is not null) { try { await answerTask.ConfigureAwait(false); } catch { } }
         }
     }
 

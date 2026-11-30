@@ -27,8 +27,6 @@ public static class SessionAgentMain
                 return 2;
             }
 
-            var secrets = new ProductSecrets(ProductIdentity.PrintBridge);
-            byte[] key = secrets.GetOrCreateSessionSecret(sessionId);
             var owner = SecurePipe.CurrentUserSid();
             string pipeName = ProtocolNames.PrintBridge.SessionPipeName(owner.Value, sessionId);
 
@@ -38,13 +36,12 @@ public static class SessionAgentMain
 
             JobSender? current = null;
             Task pipe = JobPipeServer.ServeAsync(pipeName, owner, () => Volatile.Read(ref current), shutdown.Token);
-            Task link = KeepLinkAsync(sessionId, key, s => Volatile.Write(ref current, s), log, shutdown.Token);
+            Task link = KeepLinkAsync(sessionId, s => Volatile.Write(ref current, s), log, shutdown.Token);
 
             await Task.WhenAny(pipe, link).ConfigureAwait(false);
             shutdown.Cancel();
             try { await Task.WhenAll(pipe, link).ConfigureAwait(false); } catch (OperationCanceledException) { }
 
-            secrets.ClearSession(sessionId);
             return 0;
         }
         catch (Exception ex)
@@ -59,7 +56,7 @@ public static class SessionAgentMain
     }
 
     private static async Task KeepLinkAsync(
-        uint sessionId, byte[] key, Action<JobSender?> publish, Serilog.ILogger log, CancellationToken ct)
+        uint sessionId, Action<JobSender?> publish, Serilog.ILogger log, CancellationToken ct)
     {
         var backoff = TimeSpan.FromSeconds(1);
         while (!ct.IsCancellationRequested)
@@ -70,7 +67,7 @@ public static class SessionAgentMain
                 await using var channel = new FrameChannel(dvc.Stream, ownsStream: false);
                 channel.Start();
 
-                await AgentHandshake.ConnectAsync(channel, key, sessionId, Environment.MachineName, ct)
+                await AgentHandshake.ConnectAsync(channel, Environment.MachineName, ct)
                     .ConfigureAwait(false);
 
                 using var flow = new FlowController();
@@ -79,7 +76,9 @@ public static class SessionAgentMain
                 {
                     // The PC's final outcome for a job the server already counted as delivered.
                     // Sizes and ids only; a failure also goes where an administrator will look.
-                    if (r.Status == PrintStatus.Printed)
+                    if (r.Status == PrintStatus.Received)
+                        log.Debug("Late Received for job {JobId} ignored.", r.JobId);
+                    else if (r.Status == PrintStatus.Printed)
                         log.Information("Job {JobId} printed ({Pages} pages).", r.JobId, r.PagesPrinted);
                     else
                         log.Error("Job {JobId} did not print: {Status} {Message}", r.JobId, r.Status, r.Message);

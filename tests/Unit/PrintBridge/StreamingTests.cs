@@ -107,7 +107,6 @@ internal sealed class StallingStream(int firstBytes) : Stream
 
 public sealed class StreamingTests : IDisposable
 {
-    private static readonly byte[] Key = Enumerable.Range(0, 32).Select(i => (byte)(i * 7 + 1)).ToArray();
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
 
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "pb-stream-" + Guid.NewGuid().ToString("N"));
@@ -151,8 +150,8 @@ public sealed class StreamingTests : IDisposable
         agent.Start();
         pc.Start();
 
-        Task<bool> accept = PcSession.AcceptAsync(pc, Key, 3, "pc", _stop.Token);
-        await AgentHandshake.ConnectAsync(agent, Key, 3, "server", _stop.Token);
+        Task<bool> accept = PcSession.AcceptAsync(pc, "pc", _stop.Token);
+        await AgentHandshake.ConnectAsync(agent, "server", _stop.Token);
         Assert.True(await accept);
 
         string spill = Path.Combine(_dir, "spill");
@@ -338,7 +337,7 @@ public sealed class StreamingTests : IDisposable
         agent.Start();
         pc.Start();
 
-        Task connect = AgentHandshake.ConnectAsync(agent, Key, 3, "server", _stop.Token);
+        Task connect = AgentHandshake.ConnectAsync(agent, "server", _stop.Token);
 
         Frame? hello = await pc.ReadAsync(_stop.Token);
         Assert.Equal(MessageType.Hello, hello!.Value.Type);
@@ -354,21 +353,93 @@ public sealed class StreamingTests : IDisposable
     }
 
     [Fact]
-    public async Task Wrong_key_is_refused_by_the_agent()
+    public async Task Keyless_handshake_succeeds_with_xps_capable_peer()
     {
-        var link = new DuplexLink();
-        var agent = new FrameChannel(link.A, ownsStream: false);
-        var pc = new FrameChannel(link.B, ownsStream: false);
-        _channels.Add(agent);
-        _channels.Add(pc);
-        agent.Start();
-        pc.Start();
+        var rig = await ConnectAsync(); // ConnectAsync asserts both halves of the handshake completed
+        var result = await rig.Sender.SendAsync(20, "k.xps", 1, new MemoryStream(new byte[50]), _stop.Token);
+        Assert.Equal(PrintStatus.Received, result.Status);
+    }
 
-        var otherKey = new byte[32];
-        Task<bool> accept = PcSession.AcceptAsync(pc, otherKey, 3, "pc", _stop.Token);
-        await Assert.ThrowsAsync<HandshakeException>(
-            () => AgentHandshake.ConnectAsync(agent, Key, 3, "server", _stop.Token));
-        Assert.False(await accept);
+    [Fact]
+    public async Task A_late_final_result_for_job_one_is_not_taken_as_job_twos_answer()
+    {
+        var release = new TaskCompletionSource();
+        var rig = await ConnectAsync(print: async (b, s) =>
+        {
+            if (b.JobId == 30) await release.Task;
+            return new PrintResultMessage(b.JobId, PrintStatus.Printed, 1, "");
+        });
+
+        var first = await rig.Sender.SendAsync(30, "one.xps", 1, new MemoryStream(new byte[10]), _stop.Token);
+        Assert.Equal(PrintStatus.Received, first.Status);
+
+        using var cancel = new CancellationTokenSource();
+        Task<PrintResultMessage> second = rig.Sender.SendAsync(31, "two.xps", 1, new StallingStream(100), cancel.Token);
+
+        release.SetResult();
+        var final = await rig.Final.Task.WaitAsync(Wait);
+        Assert.Equal(30u, final.JobId);
+        Assert.False(second.IsCompleted, "job 2 took job 1's final result as its answer");
+
+        cancel.Cancel();
+        Assert.Equal(PrintStatus.Cancelled, (await second.WaitAsync(Wait)).Status);
+    }
+
+    [Fact]
+    public async Task Cancel_after_end_but_before_received_returns_cancelled_and_the_link_survives()
+    {
+        using var cancel = new CancellationTokenSource();
+        var rig = await ConnectAsync(tapA: (type, _) =>
+        {
+            if (type == MessageType.PrintJobEnd) cancel.Cancel();
+        });
+
+        var result = await rig.Sender.SendAsync(40, "late.xps", 1, new MemoryStream(new byte[2000]), cancel.Token);
+
+        Assert.Equal(PrintStatus.Cancelled, result.Status);
+        Assert.True(await EventuallyAsync(() => !SpillExists(rig.SpillDir)));
+        var next = await rig.Sender.SendAsync(41, "next.xps", 1, new MemoryStream(new byte[10]), _stop.Token);
+        Assert.Equal(PrintStatus.Received, next.Status);
+    }
+
+    [Fact]
+    public async Task Disconnect_from_the_pc_fails_a_waiting_job_with_connection_lost()
+    {
+        var rig = await ConnectAsync();
+        Task<PrintResultMessage> send = rig.Sender.SendAsync(50, "d.xps", 1, new StallingStream(100), _stop.Token);
+        await Task.Delay(100);
+        await rig.PcChannel.SendAsync(new DisconnectMessage(DisconnectReason.Shutdown, ""), 0, _stop.Token);
+        Assert.Equal("connection lost", (await send.WaitAsync(Wait)).Message);
+    }
+
+    [Fact]
+    public async Task Pipe_server_forwards_a_job_to_the_pc_and_returns_its_answer()
+    {
+        var rig = await ConnectAsync();
+        var pipe = new DuplexLink();
+        var served = Task.Run(() => JobPipeServer.HandleAsync(pipe.B, () => rig.Sender, _stop.Token));
+        var service = new FrameChannel(pipe.A, ownsStream: false);
+        _channels.Add(service);
+        service.Start();
+
+        var data = new byte[100_000];
+        new Random(9).NextBytes(data);
+        await service.SendAsync(new PrintJobBeginMessage(60, "p.xps", DocumentFormat.Xps, data.Length, 1), 0, _stop.Token);
+        for (int off = 0; off < data.Length; off += 25_000)
+            await service.SendAsync(new PrintJobDataMessage(60, off, data[off..Math.Min(off + 25_000, data.Length)]), 0, _stop.Token);
+        await service.SendAsync(new PrintJobEndMessage(60, Crc32.Compute(data)), 0, _stop.Token);
+
+        Frame? answer = await service.ReadAsync(_stop.Token).WaitAsync(Wait);
+        var result = DecodeResult(answer!.Value);
+        Assert.Equal(PrintStatus.Received, result.Status);
+        Assert.Equal(data, await rig.Printed.Task.WaitAsync(Wait));
+        await served.WaitAsync(Wait);
+    }
+
+    private static PrintResultMessage DecodeResult(Frame f)
+    {
+        var r = f.Reader();
+        return PrintResultMessage.Read(ref r);
     }
 
     [Fact]

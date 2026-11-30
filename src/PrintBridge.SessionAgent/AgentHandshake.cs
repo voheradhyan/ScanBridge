@@ -6,10 +6,15 @@ namespace PrintBridge.SessionAgent;
 public sealed class HandshakeException(string message) : IOException(message);
 
 /// <summary>
-/// The agent's half of HELLO / HELLO_ACK / AUTHENTICATE / AUTH_RESULT. The agent is the
-/// initiator; the PC answers (see PcSession.AcceptAsync). Always uses
-/// <see cref="ProtocolNames.PrintBridge"/> explicitly: one PC process hosts both products, so the
-/// process-global name set must not be consulted.
+/// The agent's half of HELLO / HELLO_ACK / AUTH_RESULT: a capability check, nothing more.
+///
+/// There is deliberately no shared key on this hop, as in ScanBridge (see the comments in
+/// ScanBridge.SessionAgent's Relay.cs). The session secret lives only in the server's registry and
+/// the PC cannot know the session id, so no MAC could be verified end to end. Trust comes from the
+/// RDP virtual channel itself, which is encrypted and bound to this user's session, plus the
+/// authentication of the PC-side plugin to the local agent (DPAPI secret and pipe ACL, Task 10).
+///
+/// The agent is the initiator; the PC answers (PcSession.AcceptAsync).
 /// </summary>
 public static class AgentHandshake
 {
@@ -17,16 +22,13 @@ public static class AgentHandshake
         PeerCapabilities.XpsDocuments | PeerCapabilities.FlowControl | PeerCapabilities.Cancellation;
 
     /// <summary>Runs the handshake on a started channel. Throws <see cref="HandshakeException"/> on any refusal.</summary>
-    public static async Task ConnectAsync(
-        FrameChannel channel, byte[] key, uint sessionId, string machineName, CancellationToken ct)
+    public static async Task ConnectAsync(FrameChannel channel, string machineName, CancellationToken ct)
     {
-        var names = ProtocolNames.PrintBridge;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
 
-        byte[] nonce = ChannelAuth.NewNonce();
         await channel.SendAsync(
-            new HelloMessage(Wire.Version, PeerRole.SessionAgent, machineName, nonce,
+            new HelloMessage(Wire.Version, PeerRole.SessionAgent, machineName, ChannelAuth.NewNonce(),
                 PeerCapabilities.FlowControl | PeerCapabilities.Cancellation),
             0, timeout.Token).ConfigureAwait(false);
 
@@ -51,19 +53,11 @@ public static class AgentHandshake
             throw new HandshakeException("unsupported: the PC cannot receive XPS print jobs.");
         }
 
-        byte[] mac = ChannelAuth.ComputeMac(key, initiator: true, names, nonce, ack.Nonce, sessionId);
-        await channel.SendAsync(new AuthenticateMessage(mac), 0, timeout.Token).ConfigureAwait(false);
-
         Frame? resultFrame = await channel.ReadAsync(timeout.Token).ConfigureAwait(false);
         if (resultFrame is not { Type: MessageType.AuthResult } resultF)
-            throw new HandshakeException("The PC did not answer the authentication.");
+            throw new HandshakeException("The PC did not complete the handshake.");
         AuthResultMessage result = Decode.Of(resultF, AuthResultMessage.Read);
-
         if (result.Status != AuthStatus.Ok)
             throw new HandshakeException($"The PC refused the connection: {result.Detail}");
-
-        byte[] expected = ChannelAuth.ComputeMac(key, initiator: false, names, nonce, ack.Nonce, sessionId);
-        if (result.ResponderMac is null || !ChannelAuth.Verify(expected, result.ResponderMac))
-            throw new HandshakeException("The PC could not prove it holds the shared key.");
     }
 }
