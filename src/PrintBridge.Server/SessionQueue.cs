@@ -72,7 +72,13 @@ public sealed class SessionQueue
                 return;
             }
 
-            PrintResultMessage result = await _delivery.DeliverAsync(job, session.Value, _ct).ConfigureAwait(false);
+            DeliveryOutcome outcome = await _delivery.DeliverAsync(job, session.Value, _ct).ConfigureAwait(false);
+            if (outcome.NotConnected)
+            {
+                Fail(job, NotConnectedText);
+                return;
+            }
+            PrintResultMessage result = outcome.Result!;
 
             if (result.Status is PrintStatus.Received or PrintStatus.Printed)
             {

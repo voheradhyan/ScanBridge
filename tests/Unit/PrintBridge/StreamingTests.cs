@@ -500,7 +500,7 @@ public sealed class StreamingTests : IDisposable
         new Random(3).NextBytes(data);
         var job = JobFile(data, Sids.Alice);
 
-        var delivery = new AgentJobDelivery(new OneSession(3, Sids.Alice), (name, ct) =>
+        var delivery = new AgentJobDelivery(new OneSession(3, Sids.Alice), new FakeVerifier(), (name, ct) =>
         {
             Assert.Equal($"PrintBridge.Session.{Sids.Alice.Value}.3", name);
             var pipe = new DuplexLink();
@@ -508,7 +508,7 @@ public sealed class StreamingTests : IDisposable
             return Task.FromResult<Stream>(pipe.A);
         });
 
-        var result = await delivery.DeliverAsync(job, 3, _stop.Token);
+        var result = (await delivery.DeliverAsync(job, 3, _stop.Token)).Result!;
 
         Assert.Equal(PrintStatus.Received, result.Status);
         Assert.Equal(42u, result.JobId);
@@ -521,13 +521,13 @@ public sealed class StreamingTests : IDisposable
     {
         bool connected = false;
         var job = JobFile(new byte[10], Sids.Alice);
-        var delivery = new AgentJobDelivery(new OneSession(3, Sids.Bob), (n, ct) =>
+        var delivery = new AgentJobDelivery(new OneSession(3, Sids.Bob), new FakeVerifier(), (n, ct) =>
         {
             connected = true;
             return Task.FromResult<Stream>(new DuplexLink().A);
         });
 
-        var result = await delivery.DeliverAsync(job, 3, _stop.Token);
+        var result = (await delivery.DeliverAsync(job, 3, _stop.Token)).Result!;
 
         Assert.Equal(PrintStatus.PrinterError, result.Status);
         Assert.False(connected);
@@ -539,10 +539,10 @@ public sealed class StreamingTests : IDisposable
     {
         var link = new DuplexLink(); // nobody answers on the far end
         var job = JobFile(new byte[1000], Sids.Alice);
-        var delivery = new AgentJobDelivery(new OneSession(3, Sids.Alice),
+        var delivery = new AgentJobDelivery(new OneSession(3, Sids.Alice), new FakeVerifier(),
             (n, ct) => Task.FromResult<Stream>(link.A), timeout: TimeSpan.FromMilliseconds(300));
 
-        var result = await delivery.DeliverAsync(job, 3, _stop.Token);
+        var result = (await delivery.DeliverAsync(job, 3, _stop.Token)).Result!;
 
         Assert.Equal(PrintStatus.PrinterError, result.Status);
         Assert.Contains("timed out", result.Message);
@@ -554,16 +554,69 @@ public sealed class StreamingTests : IDisposable
     {
         var link = new DuplexLink();
         var job = JobFile(new byte[1000], Sids.Alice);
-        var delivery = new AgentJobDelivery(new OneSession(3, Sids.Alice), (n, ct) =>
+        var delivery = new AgentJobDelivery(new OneSession(3, Sids.Alice), new FakeVerifier(), (n, ct) =>
         {
             _ = Task.Run(async () => { await Task.Delay(100); link.Drop(); });
             return Task.FromResult<Stream>(link.A);
         });
 
-        var result = await delivery.DeliverAsync(job, 3, _stop.Token);
+        var result = (await delivery.DeliverAsync(job, 3, _stop.Token)).Result!;
 
         Assert.Equal(PrintStatus.PrinterError, result.Status);
         Assert.Equal("connection lost", result.Message);
+    }
+
+    [Fact]
+    [Trait("Platform", "Windows")] // SecurityIdentifier is Windows-only
+    public async Task Delivery_refuses_a_pipe_server_the_verifier_rejects_and_sends_nothing()
+    {
+        var link = new DuplexLink();
+        var job = JobFile(new byte[1000], Sids.Alice);
+        var verifier = new FakeVerifier { Refusal = "the pipe server does not run as the job's owner" };
+        var delivery = new AgentJobDelivery(new OneSession(3, Sids.Alice), verifier,
+            (n, ct) => Task.FromResult<Stream>(link.A));
+
+        var outcome = await delivery.DeliverAsync(job, 3, _stop.Token);
+
+        Assert.False(outcome.NotConnected);
+        Assert.Equal(PrintStatus.PrinterError, outcome.Result!.Status);
+        Assert.Equal(1, verifier.Calls);
+        // Nothing was written towards the squatter: the far end sees no frame.
+        var far = new FrameChannel(link.B, ownsStream: false);
+        far.Start();
+        using var brief = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await far.ReadAsync(brief.Token));
+    }
+
+    [Fact]
+    [Trait("Platform", "Windows")] // SecurityIdentifier is Windows-only
+    public async Task Delivery_reports_not_connected_when_the_pipe_is_absent()
+    {
+        var job = JobFile(new byte[10], Sids.Alice);
+        var delivery = new AgentJobDelivery(new OneSession(3, Sids.Alice), new FakeVerifier(),
+            (n, ct) => throw new TimeoutException());
+
+        var outcome = await delivery.DeliverAsync(job, 3, _stop.Token);
+
+        Assert.True(outcome.NotConnected);
+        Assert.Null(outcome.Result);
+    }
+
+    [Fact]
+    [Trait("Platform", "Windows")] // SecurityIdentifier is Windows-only
+    public async Task Delivery_reports_not_connected_when_the_agent_has_no_link_to_the_pc()
+    {
+        var job = JobFile(new byte[1000], Sids.Alice);
+        var delivery = new AgentJobDelivery(new OneSession(3, Sids.Alice), new FakeVerifier(), (n, ct) =>
+        {
+            var pipe = new DuplexLink();
+            _ = Task.Run(() => JobPipeServer.HandleAsync(pipe.B, () => null, _stop.Token));
+            return Task.FromResult<Stream>(pipe.A);
+        });
+
+        var outcome = await delivery.DeliverAsync(job, 3, _stop.Token);
+
+        Assert.True(outcome.NotConnected);
     }
 
     private static DisconnectMessage DecodeDisconnect(Frame f)

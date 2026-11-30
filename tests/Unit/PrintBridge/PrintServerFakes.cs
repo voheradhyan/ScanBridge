@@ -37,14 +37,18 @@ internal sealed class FakeEvents : IEventSink
 internal sealed class FakeDelivery : IJobDelivery
 {
     public Func<CapturedJob, uint, Task<PrintResultMessage>>? Handler { get; set; }
+
+    /// <summary>When set, takes precedence over <see cref="Handler"/> and can answer "not connected".</summary>
+    public Func<CapturedJob, uint, Task<DeliveryOutcome>>? OutcomeHandler { get; set; }
     public List<(uint JobId, uint Session)> Calls { get; } = new();
 
-    public Task<PrintResultMessage> DeliverAsync(CapturedJob job, uint sessionId, CancellationToken ct)
+    public async Task<DeliveryOutcome> DeliverAsync(CapturedJob job, uint sessionId, CancellationToken ct)
     {
         lock (Calls) Calls.Add((job.SpoolerJobId, sessionId));
+        if (OutcomeHandler is not null) return await OutcomeHandler(job, sessionId);
         return Handler is null
-            ? Task.FromResult(new PrintResultMessage(job.SpoolerJobId, PrintStatus.Received, 0, ""))
-            : Handler(job, sessionId);
+            ? new PrintResultMessage(job.SpoolerJobId, PrintStatus.Received, 0, "")
+            : await Handler(job, sessionId);
     }
 }
 
@@ -52,4 +56,17 @@ internal static class Jobs
 {
     public static CapturedJob Make(uint id, SecurityIdentifier owner, uint? session = null, string path = "") =>
         new(id, owner, session, "doc", 1, path, 10);
+}
+
+/// <summary>Accepts every pipe server, or refuses with a fixed reason.</summary>
+internal sealed class FakeVerifier : IPipeServerVerifier
+{
+    public string? Refusal { get; set; }
+    public int Calls { get; private set; }
+
+    public string? Verify(Stream pipe, string ownerSid, uint sessionId)
+    {
+        Calls++;
+        return Refusal;
+    }
 }

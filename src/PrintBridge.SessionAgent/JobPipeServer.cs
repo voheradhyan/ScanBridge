@@ -16,6 +16,12 @@ namespace PrintBridge.SessionAgent;
 public static class JobPipeServer
 {
     /// <summary>
+    /// The text of the PrinterError answer an agent gives when it has no link to the PC. The service
+    /// recognises it and treats the attempt as "not connected" (retry), not as a failed job.
+    /// </summary>
+    public const string NotConnectedMessage = "pc-not-connected";
+
+    /// <summary>
     /// Serves <paramref name="pipeName"/> (ACL: SYSTEM plus the owner, from
     /// <see cref="SecurePipe.BuildSddl"/>) until cancelled. <paramref name="sender"/> returns the
     /// sender for the current PC connection, or null while the PC is not connected.
@@ -63,7 +69,7 @@ public static class JobPipeServer
         if (target is null)
         {
             await channel.SendAsync(
-                new PrintResultMessage(begin.JobId, PrintStatus.PrinterError, 0, "connection lost"), 0, ct)
+                new PrintResultMessage(begin.JobId, PrintStatus.PrinterError, 0, NotConnectedMessage), 0, ct)
                 .ConfigureAwait(false);
             return;
         }

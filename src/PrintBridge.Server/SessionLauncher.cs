@@ -33,6 +33,17 @@ public sealed class SessionLauncher : IDisposable
         get { lock (_gate) return _agents.Keys.ToArray(); }
     }
 
+    /// <summary>The process id of the agent this launcher started for the session, if it is still running.</summary>
+    public int? AgentPid(uint sessionId)
+    {
+        lock (_gate)
+        {
+            if (!_agents.TryGetValue(sessionId, out Process? agent)) return null;
+            try { return agent.HasExited ? null : agent.Id; }
+            catch (InvalidOperationException) { return null; }
+        }
+    }
+
     public void Start(uint sessionId)
     {
         lock (_gate)

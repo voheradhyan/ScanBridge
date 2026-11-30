@@ -79,7 +79,16 @@ public sealed class SpoolCapture : ISpoolSource
         NamedPipeServerStream? pending = null;
         try
         {
-            pending = CreatePipe();
+            // FirstPipeInstance: if anything else already holds this pipe name (a user who grabbed it while
+            // the service was down), creating it fails and we stop rather than serve alongside it.
+            try { pending = CreatePipe(firstInstance: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                PrintLog.Logger.Fatal(ex, "The spool pipe {Pipe} already exists and is not ours; refusing to serve it.", PipeName);
+                try { _events.CaptureFailed(null, $"the spool pipe {PipeName} is already in use by another process; the PrintBridge service is stopping"); }
+                catch (Exception sinkEx) { PrintLog.Logger.Warning(sinkEx, "Event sink threw"); }
+                throw new InvalidOperationException($"The spool pipe {PipeName} is already in use by another process.", ex);
+            }
             while (!ct.IsCancellationRequested)
             {
                 NamedPipeServerStream current = pending;
@@ -99,7 +108,7 @@ public sealed class SpoolCapture : ISpoolSource
         }
     }
 
-    private static NamedPipeServerStream CreatePipe()
+    private static NamedPipeServerStream CreatePipe(bool firstInstance = false)
     {
         // Only the spooler (SYSTEM) talks to this pipe. Remote clients are rejected by default.
         var security = new PipeSecurity();
@@ -112,7 +121,8 @@ public sealed class SpoolCapture : ISpoolSource
 
         return NamedPipeServerStreamAcl.Create(
             PipeName, PipeDirection.In, NamedPipeServerStream.MaxAllowedServerInstances,
-            PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.WriteThrough,
+            PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.WriteThrough | (firstInstance ? PipeOptions.FirstPipeInstance : PipeOptions.None),
             inBufferSize: 65536, outBufferSize: 0, security);
     }
 
