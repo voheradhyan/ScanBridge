@@ -69,6 +69,14 @@ On each PC, run **`RemoteBridge-Client.exe`** (not elevated) and tick **Printing
 the PrintBridge RDP add-in beside the ScanBridge one, starts the tray app, and starts it at
 sign-in. An existing ScanBridge client install is migrated in place and keeps its settings.
 
+**Migration note: the direct-connection firewall rule.** If you ever ran
+`ALLOW-DIRECT-CONNECTION.bat` on that PC, its Windows Firewall rule is tied to the old program
+location (`...\Programs\ScanBridge\ScanBridge.Client.exe`). The client now lives in
+`...\Programs\RemoteBridge\`, so the rule no longer matches and the optional LAN fallback for
+scanning stops working. The installer detects the old rule (it only reads the firewall) and prints
+a note; fix it by running `ALLOW-DIRECT-CONNECTION.bat` again **as an administrator**. Scanning and
+printing through Remote Desktop do not use that rule and are unaffected.
+
 **Close and reopen `mstsc.exe` after installing.** The add-in loads when a Remote Desktop
 connection starts, so a connection that was already open will not have it.
 

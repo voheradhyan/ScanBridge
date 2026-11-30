@@ -133,6 +133,12 @@ public static class ClientInstaller
                 Console.WriteLine($"  Warning: {blocked}");
             }
 
+            if (LegacyFirewallNote(installedExe) is { } firewall)
+            {
+                Console.WriteLine();
+                Console.WriteLine($"  {firewall}");
+            }
+
             Console.WriteLine();
             Console.WriteLine("Installed. Reconnect your Remote Desktop session — mstsc.exe loads add-ins");
             Console.WriteLine("when it connects, so a session that is already open will not see the scanner or printer.");
@@ -161,6 +167,41 @@ public static class ClientInstaller
     }
 
     // ------------------------------------------------------------------ pieces
+
+    /// <summary>
+    /// A read-only look at the old direct-connection firewall rule. Returns the note to print if the rule
+    /// exists and names a different program than the one just installed, else null. Never throws and
+    /// never changes anything: a failed or slow check just prints nothing.
+    /// </summary>
+    private static string? LegacyFirewallNote(string installedExe)
+    {
+        try
+        {
+            using var netsh = Process.Start(new ProcessStartInfo("netsh.exe", LegacyFirewallRule.ShowRuleArguments)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            });
+            if (netsh is null) return null;
+
+            Task<string> output = netsh.StandardOutput.ReadToEndAsync();
+            if (!netsh.WaitForExit(5000))
+            {
+                try { netsh.Kill(); } catch (InvalidOperationException) { }
+                return null;
+            }
+
+            return LegacyFirewallRule.IsStale(netsh.ExitCode, output.GetAwaiter().GetResult(), installedExe)
+                ? LegacyFirewallRule.Note
+                : null;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            return null;
+        }
+    }
 
     private static bool IsElevated()
         => new WindowsPrincipal(WindowsIdentity.GetCurrent())
