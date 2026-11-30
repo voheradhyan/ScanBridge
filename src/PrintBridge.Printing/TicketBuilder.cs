@@ -51,7 +51,9 @@ public static class TicketBuilder
             ticket.PageOrientation = o;
 
         if (s.PaperSize is { Length: > 0 } paper
-            && Enum.TryParse<PageMediaSizeName>(paper, out var sizeName))
+            && !int.TryParse(paper, out _) // numeric strings parse as enum values; reject them
+            && Enum.TryParse<PageMediaSizeName>(paper, out var sizeName)
+            && Enum.IsDefined(sizeName))
         {
             var size = caps.PageMediaSizeCapability
                 .FirstOrDefault(p => p.PageMediaSizeName == sizeName);
@@ -59,19 +61,28 @@ public static class TicketBuilder
                 ticket.PageMediaSize = new PageMediaSize(sizeName, w, h);
         }
 
-        // Bins are identified by the printer's own InputBin option name (see LocalPrinters).
-        if (s.InputBin is { Length: > 0 } bin
-            && Enum.TryParse<InputBin>(bin, out var inputBin)
-            && caps.InputBinCapability.Contains(inputBin))
-            ticket.InputBin = inputBin;
+        // The input bin is not set here: vendor bins have no enum value. MergeValidated applies it
+        // as a ticket XML fragment built from the printer's own capabilities (see InputBins).
 
         return ticket;
     }
 
     /// <summary>
-    /// Merges the overrides onto the queue's own user defaults through the driver, so the
-    /// driver fixes up anything inconsistent and the result is a ticket it will accept.
+    /// Merges the overrides onto the queue's own user defaults through the driver, so the driver
+    /// fixes up anything inconsistent and the result is a ticket it will accept. The input bin,
+    /// if any, is merged as a second step from an XML fragment naming the printer's own option.
     /// </summary>
-    public static PrintTicket MergeValidated(PrintQueue queue, PrintTicket overrides)
-        => queue.MergeAndValidatePrintTicket(queue.UserPrintTicket, overrides).ValidatedPrintTicket;
+    public static PrintTicket MergeValidated(PrintQueue queue, PrintTicket overrides, string? inputBin = null)
+    {
+        var merged = queue.MergeAndValidatePrintTicket(queue.UserPrintTicket, overrides).ValidatedPrintTicket;
+        if (string.IsNullOrEmpty(inputBin)) return merged;
+
+        string? fragment;
+        using (var caps = queue.GetPrintCapabilitiesAsXml())
+            fragment = InputBins.BuildTicketFragment(caps, inputBin);
+        if (fragment is null) return merged; // The printer has no such bin any more: leave it automatic.
+
+        using var binTicket = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(fragment));
+        return queue.MergeAndValidatePrintTicket(merged, new PrintTicket(binTicket)).ValidatedPrintTicket;
+    }
 }

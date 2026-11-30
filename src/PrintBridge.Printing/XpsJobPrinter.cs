@@ -17,17 +17,27 @@ namespace PrintBridge.Printing;
 [SupportedOSPlatform("windows")]
 public static class XpsJobPrinter
 {
+    /// <summary>
+    /// Cancelling the token completes the returned task at once. The spooler calls (Write,
+    /// capabilities, ticket merge) are synchronous and cannot be interrupted, so if a driver hangs
+    /// the worker thread is abandoned (it is a background thread) and its late result is ignored.
+    /// </summary>
     public static Task<(PrintStatus Status, int Pages, string Message)> PrintAsync(
         Stream xps, string printerName, PrintSettings s, int serverCopies, CancellationToken ct)
     {
+        if (ct.IsCancellationRequested)
+            return Task.FromResult((PrintStatus.Cancelled, 0, "Cancelled"));
+
         var tcs = new TaskCompletionSource<(PrintStatus, int, string)>(
             TaskCreationOptions.RunContinuationsAsynchronously);
+        var registration = ct.Register(() => tcs.TrySetResult((PrintStatus.Cancelled, 0, "Cancelled")));
+        _ = tcs.Task.ContinueWith(_ => registration.Dispose(), TaskScheduler.Default);
 
         var thread = new Thread(() =>
         {
-            try { tcs.SetResult(PrintOnThisThread(xps, printerName, s, serverCopies, ct)); }
-            catch (OperationCanceledException) { tcs.SetResult((PrintStatus.Cancelled, 0, "Cancelled")); }
-            catch (Exception ex) { tcs.SetResult((PrintStatus.PrinterError, 0, ex.Message)); }
+            try { tcs.TrySetResult(PrintOnThisThread(xps, printerName, s, serverCopies, ct)); }
+            catch (OperationCanceledException) { tcs.TrySetResult((PrintStatus.Cancelled, 0, "Cancelled")); }
+            catch (Exception ex) { tcs.TrySetResult((PrintStatus.PrinterError, 0, ex.Message)); }
         })
         { IsBackground = true, Name = "PrintBridge XPS print" };
         thread.SetApartmentState(ApartmentState.STA);
@@ -58,6 +68,7 @@ public static class XpsJobPrinter
         try
         {
             FixedDocumentSequence sequence;
+            int pages;
             try
             {
                 package = Package.Open(source, FileMode.Open, FileAccess.Read);
@@ -66,13 +77,13 @@ public static class XpsJobPrinter
                 document = new XpsDocument(package, CompressionOption.NotCompressed, packageUri.AbsoluteUri);
                 sequence = document.GetFixedDocumentSequence()
                            ?? throw new InvalidDataException("No fixed document sequence.");
+                // Reading the page count walks the document, so a corrupt page fails here.
+                pages = sequence.DocumentPaginator.PageCount;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 return (PrintStatus.InvalidDocument, 0, "The document is not a valid XPS file.");
             }
-
-            var pages = sequence.DocumentPaginator.PageCount;
 
             PrintQueue? queue;
             try { queue = LocalPrinters.Find(printerName); }
@@ -84,14 +95,10 @@ public static class XpsJobPrinter
             {
                 ct.ThrowIfCancellationRequested();
                 var ticket = TicketBuilder.MergeValidated(
-                    queue, TicketBuilder.Build(s, queue.GetPrintCapabilities(), serverCopies));
+                    queue, TicketBuilder.Build(s, queue.GetPrintCapabilities(), serverCopies), s.InputBin);
 
                 var writer = PrintQueue.CreateXpsDocumentWriter(queue);
-                using (ct.Register(() => { try { writer.CancelAsync(); } catch (Exception) { } }))
-                {
-                    writer.Write(sequence, ticket);
-                }
-                ct.ThrowIfCancellationRequested();
+                writer.Write(sequence, ticket); // Already spooled: do not report Cancelled after this.
             }
             return (PrintStatus.Printed, pages, "Printed");
         }

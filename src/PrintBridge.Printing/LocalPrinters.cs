@@ -54,16 +54,23 @@ public sealed class LocalPrinters : IPrinterCatalog
         try
         {
             using var queue = Find(name);
-            return queue is null ? Empty : OptionsFrom(queue.GetPrintCapabilities());
+            if (queue is null) return Empty;
+            using var xml = new MemoryStream();
+            using (var raw = queue.GetPrintCapabilitiesAsXml()) raw.CopyTo(xml);
+            xml.Position = 0;
+            var bins = InputBins.Parse(xml);
+            xml.Position = 0;
+            return OptionsFrom(new PrintCapabilities(xml), bins);
         }
-        catch (PrintSystemException)
+        catch (Exception ex) when (ex is PrintSystemException or System.Xml.XmlException)
         {
             return Empty;
         }
     }
 
     /// <summary>Maps driver capabilities to the options the UI offers. Public so it is testable from XML.</summary>
-    public static PrinterOptions OptionsFrom(PrintCapabilities caps)
+    public static PrinterOptions OptionsFrom(
+        PrintCapabilities caps, IReadOnlyList<(string Id, string Display)> inputBins)
     {
         var duplex = new List<Duplex>();
         foreach (var d in caps.DuplexingCapability)
@@ -83,30 +90,33 @@ public sealed class LocalPrinters : IPrinterCatalog
             .Select(p => p.PageMediaSizeName!.Value.ToString())
             .ToList();
 
-        var bins = caps.InputBinCapability
-            .Select(b => (Id: b.ToString(), Display: b.ToString()))
-            .ToList();
-
         return new PrinterOptions(
             duplex,
             caps.OutputColorCapability.Contains(OutputColor.Color),
             paper,
-            bins,
-            caps.MaxCopyCount is int max && max > 0 ? max : 1);
+            inputBins,
+            // A driver that reports no maximum puts no limit on copies; 999 is the UI cap.
+            caps.MaxCopyCount is int max && max > 0 ? max : 999);
     }
 
     /// <summary>Finds a queue by name, case-insensitively; null when there is none. The caller disposes it.</summary>
     internal static PrintQueue? Find(string name)
     {
         using var server = new LocalPrintServer();
-        foreach (var queue in server.GetPrintQueues(QueueTypes))
+        var queues = server.GetPrintQueues(QueueTypes).ToArray();
+        PrintQueue? found = null;
+        try
         {
-            if (string.Equals(queue.FullName, name, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(queue.Name, name, StringComparison.OrdinalIgnoreCase))
-                return queue;
-            queue.Dispose();
+            found = queues.FirstOrDefault(q =>
+                string.Equals(q.FullName, name, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(q.Name, name, StringComparison.OrdinalIgnoreCase));
+            return found;
         }
-        return null;
+        finally
+        {
+            foreach (var q in queues)
+                if (!ReferenceEquals(q, found)) q.Dispose();
+        }
     }
 
     private static bool IsOffline(PrintQueue queue)

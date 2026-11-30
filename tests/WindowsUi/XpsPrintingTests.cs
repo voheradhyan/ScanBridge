@@ -48,4 +48,16 @@ public class XpsPrintingTests
             garbage, "irrelevant", new PrintSettings(), 1, CancellationToken.None);
         Assert.Equal(PrintStatus.InvalidDocument, status);
     }
+
+    [Fact]
+    public async Task Already_cancelled_token_returns_Cancelled_promptly()
+    {
+        using var xps = TestPage.Build("x", new PrintSettings());
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var task = XpsJobPrinter.PrintAsync(xps, "irrelevant", new PrintSettings(), 1, cts.Token);
+        var done = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(5)));
+        Assert.Same(task, done);
+        Assert.Equal(PrintStatus.Cancelled, (await task).Status);
+    }
 }
