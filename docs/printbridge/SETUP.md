@@ -52,6 +52,8 @@ The installer:
   failed-job entries to it);
 - the job buffer folder `%ProgramData%\PrintBridge\spool`, readable only by SYSTEM and
   Administrators, is created and locked down by the service the first time it starts;
+- lists **PrintBridge Server** in Settings > Apps > Installed apps; its uninstall runs
+  `PrintBridge-Server.exe --uninstall` (asking for administrator rights) and removes the entry;
 - registers and starts the PrintBridge service (LocalSystem). It runs beside the ScanBridge
   service; they do not share a process, a pipe, a folder or a registry key.
 
@@ -122,7 +124,8 @@ RemoteBridge-Server.exe --uninstall
 RemoteBridge-Client.exe --uninstall
 ```
 
-The server removes the printer, the port, the service and the buffer folder.
+The server removes the printer, the port, the service, the buffer folder and the Apps & Features
+entry. The same uninstall is available from Settings > Apps > Installed apps > PrintBridge Server.
 
 ## Before you rely on it: verify job capture on your server
 

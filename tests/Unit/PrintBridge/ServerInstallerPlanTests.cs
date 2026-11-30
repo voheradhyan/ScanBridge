@@ -45,6 +45,12 @@ public sealed class ServerInstallerPlanTests
                 Assert.Equal(@"SOFTWARE\PrintBridge", setting.KeyPath);
                 Assert.Equal("SetDefaultPrinter", setting.ValueName);
                 Assert.Equal(1, setting.DefaultValue);
+            },
+            s =>
+            {
+                var entry = Assert.IsType<RegisterUninstallEntry>(s);
+                Assert.Equal("PrintBridge Server", entry.DisplayName);
+                Assert.EndsWith("PrintBridge-Server.exe", entry.ExecutablePath);
             });
     }
 
@@ -55,7 +61,7 @@ public sealed class ServerInstallerPlanTests
 
         Assert.DoesNotContain(steps, s => s is EnableXpsFeature);
         Assert.IsType<AddSpoolPort>(steps[3]);
-        Assert.Equal(8, steps.Count);
+        Assert.Equal(9, steps.Count);
     }
 
     [Fact]
@@ -79,7 +85,8 @@ public sealed class ServerInstallerPlanTests
             s => Assert.IsType<RemovePort>(s),
             s => Assert.Equal(Options().BufferDirectory, Assert.IsType<RemoveDirectory>(s).Path),
             s => Assert.Equal(Path.Combine(Options().InstallDirectory, "PrintBridge-Server.exe"), Assert.IsType<RemoveFile>(s).Path),
-            s => Assert.Equal(Options().InstallDirectory, Assert.IsType<RemoveDirectoryIfEmpty>(s).Path));
+            s => Assert.Equal(Options().InstallDirectory, Assert.IsType<RemoveDirectoryIfEmpty>(s).Path),
+            s => Assert.Equal("PrintBridge Server", Assert.IsType<RemoveUninstallEntry>(s).Key)); // last, so a failed uninstall can be retried
     }
 
     [Fact]

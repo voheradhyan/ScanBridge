@@ -98,9 +98,9 @@ public static class ServerInstaller
     {
         if (!IsElevated())
         {
-            Console.Error.WriteLine("This has to run as an administrator. Right-click it and choose " +
-                                    "'Run as administrator'.");
-            return 5;
+            // Apps & Features runs this executable as the signed-in user, and it has no elevation
+            // manifest (the session agent is this same file), so ask Windows to elevate it here.
+            return RelaunchUninstallElevated();
         }
 
         int problems = 0;
@@ -109,6 +109,12 @@ public static class ServerInstaller
 
         foreach (InstallStep step in UninstallPlan(options))
         {
+            if (step is RemoveUninstallEntry && problems > 0)
+            {
+                Console.WriteLine("  left         the Apps & Features entry, so the uninstall can be run again");
+                continue;
+            }
+
             try
             {
                 Execute(step);
@@ -127,6 +133,30 @@ public static class ServerInstaller
         return problems == 0 ? 0 : 1;
     }
 
+    private static int RelaunchUninstallElevated()
+    {
+        string? self = Environment.ProcessPath;
+        if (self is null)
+        {
+            Console.Error.WriteLine("This has to run as an administrator. Right-click it and choose 'Run as administrator'.");
+            return 5;
+        }
+
+        try
+        {
+            using Process? elevated = Process.Start(new ProcessStartInfo(self, "--uninstall") { UseShellExecute = true, Verb = "runas" });
+            if (elevated is null) return 5;
+            elevated.WaitForExit();
+            return elevated.ExitCode;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // The consent prompt was declined.
+            Console.Error.WriteLine("Uninstalling needs administrator rights and they were not given. Nothing was removed.");
+            return 5;
+        }
+    }
+
     // ------------------------------------------------------------------ steps
 
     private static void Execute(InstallStep step)
@@ -142,6 +172,16 @@ public static class ServerInstaller
                 Console.WriteLine(replaced
                     ? $"  secured      {d.Path} (replaced a folder that was not ours)"
                     : $"  secured      {d.Path}");
+                break;
+
+            case RegisterUninstallEntry r:
+                AddRemovePrograms.Register(r.Key, r.DisplayName, r.ExecutablePath, r.InstallDirectory, machineWide: true);
+                Console.WriteLine($"  listed in    Apps & Features as {r.DisplayName} {AddRemovePrograms.Version}");
+                break;
+
+            case RemoveUninstallEntry r:
+                AddRemovePrograms.Unregister(r.Key, machineWide: true);
+                Console.WriteLine("  removed the Apps & Features entry");
                 break;
 
             case AddSpoolPort p:

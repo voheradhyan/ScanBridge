@@ -89,6 +89,21 @@ public sealed record RemoveFile(string Path) : InstallStep
     public override string Target => Path;
 }
 
+/// <summary>
+/// Lists the server in Settings > Apps > Installed apps (HKLM Uninstall key <paramref name="Key"/>), with an
+/// uninstall command that runs this executable's own <c>--uninstall</c>. Without it a Printing-only server
+/// cannot be found or removed there (review finding I5).
+/// </summary>
+public sealed record RegisterUninstallEntry(string Key, string DisplayName, string ExecutablePath, string InstallDirectory) : InstallStep
+{
+    public override string Target => Key;
+}
+
+public sealed record RemoveUninstallEntry(string Key) : InstallStep
+{
+    public override string Target => Key;
+}
+
 /// <summary>Removes a folder only if nothing else is in it, so a shared or mis-chosen folder is never emptied.</summary>
 public sealed record RemoveDirectoryIfEmpty(string Path) : InstallStep
 {
@@ -132,6 +147,9 @@ public static class ServerInstallPlan
 
     public const string EventSource = "PrintBridge";
 
+    /// <summary>The Apps &amp; Features entry's registry key and display name (the key's own name is the text shown).</summary>
+    public const string UninstallKey = "PrintBridge Server";
+
     public const string InstallFolderName = "PrintBridge";
 
     public static string ExecutablePath(string installDirectory) => Path.Combine(installDirectory, ProgramFileName);
@@ -167,6 +185,7 @@ public static class ServerInstallPlan
         steps.Add(new InstallService(ServiceName, ExecutablePath(o.InstallDirectory), o.InstallDirectory));
         steps.Add(new RegisterEventSource(EventSource));
         steps.Add(new EnsureDword(SettingsKey, SetDefaultPrinterValue, o.SetDefaultPrinter ? 1 : 0));
+        steps.Add(new RegisterUninstallEntry(UninstallKey, UninstallKey, ExecutablePath(o.InstallDirectory), o.InstallDirectory));
         return steps;
     }
 
@@ -189,5 +208,7 @@ public static class ServerInstallPlan
         new RemoveDirectory(o.BufferDirectory),
         new RemoveFile(ExecutablePath(o.InstallDirectory)),
         new RemoveDirectoryIfEmpty(o.InstallDirectory),
+        // Last: if anything above failed, the entry stays so the person can run the uninstall again from Apps & Features.
+        new RemoveUninstallEntry(UninstallKey),
     };
 }
