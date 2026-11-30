@@ -76,7 +76,7 @@ public sealed class SessionQueue
 
             if (result.Status is PrintStatus.Received or PrintStatus.Printed)
             {
-                Log.Logger.Information("Job {JobId} delivered to session {Session} ({Length} bytes)",
+                PrintLog.Logger.Information("Job {JobId} delivered to session {Session} ({Length} bytes)",
                     job.SpoolerJobId, session.Value, job.Length);
                 Settle(job, () => _spooler.Complete(job.SpoolerJobId));
             }
@@ -92,7 +92,7 @@ public sealed class SessionQueue
         }
         catch (Exception ex)
         {
-            Log.Logger.Error(ex, "Delivery of job {JobId} failed", job.SpoolerJobId);
+            PrintLog.Logger.Error(ex, "Delivery of job {JobId} failed", job.SpoolerJobId);
             Fail(job, "PrintBridge: could not deliver the job to your PC");
         }
     }
@@ -113,9 +113,9 @@ public sealed class SessionQueue
 
     private void Fail(CapturedJob job, string reason)
     {
-        Log.Logger.Warning("Job {JobId} failed: {Reason}", job.SpoolerJobId, reason);
+        PrintLog.Logger.Warning("Job {JobId} failed: {Reason}", job.SpoolerJobId, reason);
         try { _events.JobFailed(job, reason); }
-        catch (Exception ex) { Log.Logger.Warning(ex, "Event sink threw for job {JobId}", job.SpoolerJobId); }
+        catch (Exception ex) { PrintLog.Logger.Warning(ex, "Event sink threw for job {JobId}", job.SpoolerJobId); }
         Settle(job, () => _spooler.Fail(job.SpoolerJobId, reason));
     }
 
@@ -123,7 +123,7 @@ public sealed class SessionQueue
     private void Settle(CapturedJob job, Action tellSpooler)
     {
         try { tellSpooler(); }
-        catch (Exception ex) { Log.Logger.Warning(ex, "Spooler call for job {JobId} failed", job.SpoolerJobId); }
+        catch (Exception ex) { PrintLog.Logger.Warning(ex, "Spooler call for job {JobId} failed", job.SpoolerJobId); }
         finally { _buffer.Delete(job.SpoolerJobId); }
     }
 }

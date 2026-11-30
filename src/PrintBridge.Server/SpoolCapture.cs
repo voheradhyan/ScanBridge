@@ -152,7 +152,7 @@ public sealed class SpoolCapture : ISpoolSource
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
-            Log.Logger.Error(ex, "Capturing a spool job failed");
+            PrintLog.Logger.Error(ex, "Capturing a spool job failed");
             if (bufferedId is uint failed) SafeFail(failed, "PrintBridge: the server could not capture the job");
         }
         finally
@@ -165,10 +165,10 @@ public sealed class SpoolCapture : ISpoolSource
     private void FailClosed(Identification id)
     {
         string reason = id.Reason;
-        Log.Logger.Warning("Spool connection refused: {Reason}", reason);
+        PrintLog.Logger.Warning("Spool connection refused: {Reason}", reason);
 
         try { _events.CaptureFailed(id.JobId, reason); }
-        catch (Exception ex) { Log.Logger.Warning(ex, "Event sink threw"); }
+        catch (Exception ex) { PrintLog.Logger.Warning(ex, "Event sink threw"); }
 
         if (id.JobId is uint jobId) SafeFail(jobId, "PrintBridge: the server could not tell whose job this is");
     }
@@ -176,7 +176,7 @@ public sealed class SpoolCapture : ISpoolSource
     private void SafeFail(uint jobId, string text)
     {
         try { _spooler.Fail(jobId, text); }
-        catch (Exception ex) { Log.Logger.Warning(ex, "Could not fail job {JobId}", jobId); }
+        catch (Exception ex) { PrintLog.Logger.Warning(ex, "Could not fail job {JobId}", jobId); }
     }
 
     private static async Task DrainAsync(Stream pipe, CancellationToken ct) =>
@@ -200,7 +200,7 @@ public sealed class SpoolCapture : ISpoolSource
         }
         catch (Exception ex)
         {
-            Log.Logger.Error(ex, "Could not read the spooler queue");
+            PrintLog.Logger.Error(ex, "Could not read the spooler queue");
             return new Identification(null, null, null, $"could not read the spooler queue on {_printerName}");
         }
 
@@ -229,7 +229,7 @@ public sealed class SpoolCapture : ISpoolSource
             try { owner = OwnerResolver.Resolve(job.UserName, WtsSessions.LoggedOn()); }
             catch (Exception ex)
             {
-                Log.Logger.Error(ex, "Could not list logged-on users");
+                PrintLog.Logger.Error(ex, "Could not list logged-on users");
                 owner = null;
             }
 

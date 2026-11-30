@@ -36,7 +36,7 @@ public sealed class WindowsEventSink : IEventSink
         catch (Exception ex)
         {
             // The event log being unavailable must not take the queue down with it.
-            Log.Logger.Warning(ex, "Could not write event log entry: {Message}", message);
+            PrintLog.Logger.Warning(ex, "Could not write event log entry: {Message}", message);
         }
     }
 }

@@ -46,13 +46,16 @@ The installer:
   if it cannot;
 - creates a Local Port named `\\.\pipe\PrintBridge.Spool` and one shared printer called
   **PrintBridge** on the in-box "Microsoft XPS Document Writer v4" driver;
-- creates the job buffer folder `%ProgramData%\PrintBridge\spool`, readable only by SYSTEM and
-  Administrators;
+- registers the `PrintBridge` event-log source (the session agent, which runs as the user, writes
+  failed-job entries to it);
+- the job buffer folder `%ProgramData%\PrintBridge\spool`, readable only by SYSTEM and
+  Administrators, is created and locked down by the service the first time it starts;
 - registers and starts the PrintBridge service (LocalSystem). It runs beside the ScanBridge
   service; they do not share a process, a pipe, a folder or a registry key.
 
 By default each user's session agent also makes PrintBridge that user's default printer at logon.
-A per-server setting turns this off.
+A per-server setting turns this off: set the DWORD `HKLM\SOFTWARE\PrintBridge\SetDefaultPrinter`
+to `0` (the installer writes `1` if the value is missing and keeps an existing one); it applies at each user's next logon.
 
 Run **`PB-CHECK-SERVER.bat`** afterwards. It changes nothing and says plainly what is wrong.
 

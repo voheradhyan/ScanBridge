@@ -36,7 +36,7 @@ public sealed class JobDispatcher
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            Log.Logger.Error(ex, "Job {JobId} could not be queued", job.SpoolerJobId);
+            PrintLog.Logger.Error(ex, "Job {JobId} could not be queued", job.SpoolerJobId);
             _buffer?.Delete(job.SpoolerJobId);
         }
     }
@@ -45,7 +45,7 @@ public sealed class JobDispatcher
     {
         await foreach (CapturedJob job in source.JobsAsync(ct).ConfigureAwait(false))
         {
-            Log.Logger.Information("Captured job {JobId} ({Length} bytes)", job.SpoolerJobId, job.Length);
+            PrintLog.Logger.Information("Captured job {JobId} ({Length} bytes)", job.SpoolerJobId, job.Length);
             _ = ObserveAsync(job); // deliberately not awaited: the queue owns the job from here
         }
     }

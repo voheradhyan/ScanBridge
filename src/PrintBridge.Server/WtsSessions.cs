@@ -77,7 +77,7 @@ internal static class WtsSessions
         finally { WTSFreeMemory(buffer); }
     }
 
-    private static SecurityIdentifier? SidOf(uint sessionId)
+    internal static SecurityIdentifier? SidOf(uint sessionId)
     {
         if (!WTSQueryUserToken(sessionId, out IntPtr token)) return null;
         try

@@ -16,8 +16,9 @@ public static class SessionAgentMain
 {
     public static async Task<int> RunAsync(string[] args)
     {
-        Log.Initialize("printsessionagent");
-        var log = Log.Logger;
+        // PrintBridge's own user log folder, not ScanBridge's.
+        PrintLog.Initialize("printsessionagent");
+        var log = PrintLog.Logger;
         try
         {
             uint sessionId = RdpSessionInfo.CurrentSessionId;
@@ -51,13 +52,14 @@ public static class SessionAgentMain
         }
         finally
         {
-            Log.Shutdown();
+            PrintLog.Shutdown();
         }
     }
 
     private static async Task KeepLinkAsync(
         uint sessionId, Action<JobSender?> publish, Serilog.ILogger log, CancellationToken ct)
     {
+        var reporter = new FinalResultReporter(log);
         var backoff = TimeSpan.FromSeconds(1);
         while (!ct.IsCancellationRequested)
         {
@@ -72,17 +74,7 @@ public static class SessionAgentMain
 
                 using var flow = new FlowController();
                 var sender = new JobSender(channel, flow);
-                sender.FinalResult += r =>
-                {
-                    // The PC's final outcome for a job the server already counted as delivered.
-                    // Sizes and ids only; a failure also goes where an administrator will look.
-                    if (r.Status == PrintStatus.Received)
-                        log.Debug("Late Received for job {JobId} ignored.", r.JobId);
-                    else if (r.Status == PrintStatus.Printed)
-                        log.Information("Job {JobId} printed ({Pages} pages).", r.JobId, r.PagesPrinted);
-                    else
-                        log.Error("Job {JobId} did not print: {Status} {Message}", r.JobId, r.Status, r.Message);
-                };
+                sender.FinalResult += reporter.Report;
 
                 publish(sender);
                 backoff = TimeSpan.FromSeconds(1);

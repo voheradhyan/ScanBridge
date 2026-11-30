@@ -1,0 +1,139 @@
+namespace PrintBridge.Server;
+
+/// <summary>One thing the server installer does. The plan is data; <see cref="ServerInstaller"/> carries it out.</summary>
+public abstract record InstallStep
+{
+    /// <summary>The one thing this step acts on (a feature, port, printer, service, source, key or folder). Never empty.</summary>
+    public abstract string Target { get; }
+}
+
+/// <summary>Turns on the XPS Services Windows feature, which carries the in-box XPS v4 driver. Fails the install if it cannot.</summary>
+public sealed record EnableXpsFeature(string FeatureName) : InstallStep
+{
+    public override string Target => FeatureName;
+}
+
+/// <summary>Creates a Local Port named <paramref name="PortName"/> (the spool pipe) through the local monitor's XcvData "AddPort".</summary>
+public sealed record AddSpoolPort(string PortName) : InstallStep
+{
+    public override string Target => PortName;
+}
+
+public sealed record AddPrinter(string PrinterName, string DriverName, string PortName, bool Shared) : InstallStep
+{
+    public override string Target => PrinterName;
+}
+
+/// <summary>Copies this executable to <paramref name="ExecutablePath"/>, registers the service (LocalSystem, automatic) and starts it.</summary>
+public sealed record InstallService(string ServiceName, string ExecutablePath, string InstallDirectory) : InstallStep
+{
+    public override string Target => ServiceName;
+}
+
+public sealed record RegisterEventSource(string Source) : InstallStep
+{
+    public override string Target => Source;
+}
+
+/// <summary>Writes a DWORD under HKLM, unless the administrator has already set it (a re-install keeps their choice).</summary>
+public sealed record EnsureDword(string KeyPath, string ValueName, int DefaultValue) : InstallStep
+{
+    public override string Target => $@"HKLM\{KeyPath}\{ValueName}";
+}
+
+public sealed record RemoveSetting(string KeyPath) : InstallStep
+{
+    public override string Target => $@"HKLM\{KeyPath}";
+}
+
+public sealed record RemoveEventSource(string Source) : InstallStep
+{
+    public override string Target => Source;
+}
+
+/// <summary>Stops the service and any session agent it started, then deletes it.</summary>
+public sealed record RemoveService(string ServiceName) : InstallStep
+{
+    public override string Target => ServiceName;
+}
+
+public sealed record RemovePrinter(string PrinterName) : InstallStep
+{
+    public override string Target => PrinterName;
+}
+
+public sealed record RemovePort(string PortName) : InstallStep
+{
+    public override string Target => PortName;
+}
+
+/// <summary>Deletes a folder this product created. The log folder is never one of these: logs are evidence.</summary>
+public sealed record RemoveDirectory(string Path) : InstallStep
+{
+    public override string Target => Path;
+}
+
+/// <param name="InstallDirectory">Where the service executable is installed.</param>
+/// <param name="BufferDirectory">The job buffer folder.</param>
+/// <param name="XpsFeatureEnabled">Whether the XPS Services feature is already on; the enable step is skipped if so.</param>
+/// <param name="SetDefaultPrinter">The default for the per-server "make PrintBridge each user's default printer" setting.</param>
+public sealed record InstallOptions(
+    string InstallDirectory,
+    string BufferDirectory,
+    bool XpsFeatureEnabled,
+    bool SetDefaultPrinter = true);
+
+/// <summary>
+/// The server install and uninstall as ordered steps computed from the options alone, so the order
+/// and the exact names are testable without a spooler. Everything here is named PrintBridge; no step
+/// ever names another product, because an uninstall that could reach one is the failure to prevent.
+/// </summary>
+public static class ServerInstallPlan
+{
+    public const string ServiceName = "PrintBridge";
+    public const string PrinterName = "PrintBridge";
+    public const string ShareName = "PrintBridge";
+    public const string DriverName = "Microsoft XPS Document Writer v4";
+    public const string ProgramFileName = "PrintBridge-Server.exe";
+
+    /// <summary>The XPS Services feature, which holds the in-box XPS v4 driver (named for Windows Server's optional-feature set).</summary>
+    public const string XpsFeatureName = "Printing-XPSServices-Features";
+
+    /// <summary>The Local Port: the spooler writes each job into this pipe, which the service serves.</summary>
+    public const string PortName = @"\\.\pipe\" + SpoolCapture.PipeName;
+
+    public const string SettingsKey = @"SOFTWARE\PrintBridge";
+    public const string SetDefaultPrinterValue = "SetDefaultPrinter";
+
+    public const string EventSource = "PrintBridge";
+
+    public static string ExecutablePath(string installDirectory) => Path.Combine(installDirectory, ProgramFileName);
+
+    public static IReadOnlyList<InstallStep> ForInstall(InstallOptions o)
+    {
+        var steps = new List<InstallStep>();
+
+        if (!o.XpsFeatureEnabled) steps.Add(new EnableXpsFeature(XpsFeatureName));
+        steps.Add(new AddSpoolPort(PortName));
+        steps.Add(new AddPrinter(PrinterName, DriverName, PortName, Shared: true));
+        steps.Add(new InstallService(ServiceName, ExecutablePath(o.InstallDirectory), o.InstallDirectory));
+        steps.Add(new RegisterEventSource(EventSource));
+        steps.Add(new EnsureDword(SettingsKey, SetDefaultPrinterValue, o.SetDefaultPrinter ? 1 : 0));
+        return steps;
+    }
+
+    /// <summary>
+    /// Reverses the install, last thing first. The XPS Services feature stays on: other software
+    /// may use it, and removing a Windows feature is not ours to do.
+    /// </summary>
+    public static IReadOnlyList<InstallStep> ForUninstall(InstallOptions o) => new InstallStep[]
+    {
+        new RemoveSetting(SettingsKey),
+        new RemoveEventSource(EventSource),
+        new RemoveService(ServiceName),
+        new RemovePrinter(PrinterName),
+        new RemovePort(PortName),
+        new RemoveDirectory(o.BufferDirectory),
+        new RemoveDirectory(o.InstallDirectory),
+    };
+}

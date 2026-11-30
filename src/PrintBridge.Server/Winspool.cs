@@ -217,4 +217,40 @@ internal static class Winspool
             if (error != 87) throw new Win32Exception(error, $"SetJob(delete {jobId})");
         }
     }
+
+    private const uint SERVER_ACCESS_ADMINISTER = 0x00000001;
+    private const int ErrorAlreadyExists = 183;
+    private const int ErrorUnknownPort = 1796;
+
+    [DllImport("winspool.drv", EntryPoint = "XcvDataW", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool XcvData(IntPtr hXcv, string pszDataName, byte[] pInputData, uint cbInputData,
+        IntPtr pOutputData, uint cbOutputData, out uint pcbOutputNeeded, out uint pdwStatus);
+
+    /// <summary>
+    /// Creates a Local Port through the local port monitor's Xcv interface, the documented way to add
+    /// a port programmatically (what the Add Printer wizard does). A port that already exists is not an error.
+    /// </summary>
+    public static void AddLocalPort(string portName) => XcvPort("AddPort", portName, ErrorAlreadyExists);
+
+    /// <summary>Removes a Local Port. A port that is already gone is not an error; one still used by a printer is.</summary>
+    public static void DeleteLocalPort(string portName) => XcvPort("DeletePort", portName, ErrorUnknownPort);
+
+    private static void XcvPort(string command, string portName, int tolerated)
+    {
+        IntPtr xcv = Open(",XcvMonitor Local Port", SERVER_ACCESS_ADMINISTER);
+        try
+        {
+            // The port name as a NUL-terminated UTF-16 string.
+            byte[] input = System.Text.Encoding.Unicode.GetBytes(portName + "\0");
+            if (!XcvData(xcv, command, input, (uint)input.Length, IntPtr.Zero, 0, out _, out uint status))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), $"XcvData({command})");
+
+            if (status != 0 && status != tolerated)
+                throw new Win32Exception((int)status, $"XcvData({command} {portName})");
+        }
+        finally
+        {
+            Close(xcv);
+        }
+    }
 }

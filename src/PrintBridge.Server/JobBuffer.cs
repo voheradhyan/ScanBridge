@@ -40,7 +40,7 @@ public sealed class JobBuffer
         try { File.Delete(PathFor(jobId)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Log.Logger.Warning(ex, "Could not delete buffered job {JobId}", jobId);
+            PrintLog.Logger.Warning(ex, "Could not delete buffered job {JobId}", jobId);
         }
     }
 
@@ -52,7 +52,7 @@ public sealed class JobBuffer
             try { File.Delete(file); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Log.Logger.Warning(ex, "Could not sweep {File}", Path.GetFileName(file));
+                PrintLog.Logger.Warning(ex, "Could not sweep {File}", Path.GetFileName(file));
             }
         }
     }
