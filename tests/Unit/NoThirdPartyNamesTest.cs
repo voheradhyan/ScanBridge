@@ -11,12 +11,12 @@ namespace ScanBridge.Tests.Unit;
 public class NoThirdPartyNamesTest
 {
     private static readonly Regex Banned = new(
-        "tsscan|tsprint|terminal ?works|thinprint|fabulatech|scanredirector|comparable to|functionally comparable",
+        @"tsscan|tsprint|terminal\s*works|thinprint|fabulatech|scanredirector|comparable\s+to|functionally\s+comparable",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     // Directories that hold build output, VCS data or local-only agent notes.
     private static readonly HashSet<string> SkippedDirs = new(StringComparer.OrdinalIgnoreCase)
-        { ".git", "bin", "obj", ".superpowers" };
+        { ".git", "bin", "obj", ".superpowers", ".claude" };
 
     [Fact]
     public void Repository_mentions_no_third_party_products()
@@ -31,13 +31,20 @@ public class NoThirdPartyNamesTest
             if (string.Equals(Path.GetFullPath(file), self, StringComparison.OrdinalIgnoreCase)) continue;
             if (IsBinary(file)) continue;
 
-            string[] lines = File.ReadAllLines(file);
-            for (int i = 0; i < lines.Length; i++)
+            // Whole-text match, so a name wrapped across a line break is still caught.
+            string text = File.ReadAllText(file);
+            foreach (Match m in Banned.Matches(text))
             {
-                Match m = Banned.Match(lines[i]);
-                if (m.Success)
-                    hits.Add($"{Path.GetRelativePath(root, file)}:{i + 1}: {m.Value}");
+                int line = 1 + text.AsSpan(0, m.Index).Count('\n');
+                hits.Add($"{Path.GetRelativePath(root, file)}:{line}: {m.Value}");
             }
+        }
+
+        // File and directory names count too.
+        foreach (string path in EnumerateEntries(root))
+        {
+            string rel = Path.GetRelativePath(root, path);
+            if (Banned.IsMatch(rel)) hits.Add($"{rel}: (path name)");
         }
 
         Assert.True(hits.Count == 0, "Third-party names found:\n" + string.Join("\n", hits));
@@ -63,6 +70,17 @@ public class NoThirdPartyNamesTest
         {
             if (SkippedDirs.Contains(Path.GetFileName(d))) continue;
             foreach (string f in EnumerateFiles(d)) yield return f;
+        }
+    }
+
+    private static IEnumerable<string> EnumerateEntries(string dir)
+    {
+        foreach (string f in Directory.EnumerateFiles(dir)) yield return f;
+        foreach (string d in Directory.EnumerateDirectories(dir))
+        {
+            if (SkippedDirs.Contains(Path.GetFileName(d))) continue;
+            yield return d;
+            foreach (string e in EnumerateEntries(d)) yield return e;
         }
     }
 
