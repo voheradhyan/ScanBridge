@@ -1,7 +1,7 @@
 # PrintBridge — design
 
 Date: 30 Nov 2026
-Status: draft, awaiting approval
+Status: draft, awaiting approval (owner's answers on printers and RDP clients folded in)
 
 ## 1. Intent
 
@@ -42,7 +42,12 @@ printer receives the jobs and edits that printer's settings.
 - No per-job settings chosen from inside the server application beyond what the XPS driver
   carries (see §6.4). The PC-side settings are the source of truth.
 - No print preview window.
-- No Mac/Linux clients.
+- No Mac/Linux clients **in v1**. A later build must reach all OSs, so v1 must not close that
+  door (see §6.10).
+- No raw pass-through (apps sending ZPL/ESC-POS bytes straight to a label or receipt printer).
+  The owner confirmed that switching the target printer in the PC client covers mixed laser and
+  label printing. Label printers with a normal Windows driver work through the XPS path.
+- Users connect with mstsc only (confirmed), so the DVC transport is enough for v1.
 
 ## 4. Anti-goals: failing even if it technically works
 
@@ -201,7 +206,7 @@ flow-control, heartbeat and `FrameChannel`. Message types are added in a new ran
 
 | Type | Dir | Payload |
 |---|---|---|
-| `PRINT_JOB_BEGIN` (0x50) | server→PC | job id, document name, total bytes if known, server-side copy count |
+| `PRINT_JOB_BEGIN` (0x50) | server→PC | job id, document name, **document format** (v1: `Xps`; reserved: `Pdf`), total bytes if known, server-side copy count |
 | `PRINT_JOB_DATA` (0x51) | server→PC | job id, offset, bytes (≤ 32 KiB frame) |
 | `PRINT_JOB_END` (0x52) | server→PC | job id, crc32 |
 | `PRINT_JOB_CANCEL` (0x53) | server→PC | job id (the user cancelled it in the server's print queue) |
@@ -243,6 +248,22 @@ PrintBridge uses the same pairing model as ScanBridge, with its **own** PSK and 
 so pairing one product never pairs the other. ScanBridge's LAN fallback (`LanLink` /
 `LanListener`) is not part of v1. The DVC is the transport. *(Builder's call: add it later
 only if a real deployment shows the channel failing.)*
+
+### 6.10 Room for other OSs later
+
+The owner wants a later build to work on all OSs. v1 does not build that, but it keeps the doors open:
+
+- **Format negotiation.** `HELLO_ACK`'s capability bitmask gains "accepts XPS" / "accepts PDF".
+  A Windows client advertises XPS. A future macOS/Linux client would advertise PDF only, and the
+  server would then convert XPS→PDF before sending (that conversion lives on the server so every
+  client stays simple). v1 only implements XPS, but `PRINT_JOB_BEGIN` already carries the format.
+- **Keep the PC side split.** The protocol/session code (`PrintBridge.Client` core) must not
+  reference WPF or `System.Printing`. Everything Windows-specific sits in `PrintBridge.Printing`
+  and the WPF UI, so a later macOS/Linux client (printing PDF through CUPS) reuses the protocol code.
+- **Transport.** Non-Windows RDP clients do not load mstsc add-ins. The later build would need
+  either a FreeRDP channel plugin (Linux, and Mac via FreeRDP-based clients) or ScanBridge's LAN
+  fallback. v1 keeps the transport behind the same `Stream` abstraction ScanBridge's relay uses,
+  so either can be added without touching job handling.
 
 ### 6.9 Docs and support scripts
 
