@@ -66,6 +66,13 @@ internal sealed class DuplexLink
     public DuplexEnd A { get; }
     public DuplexEnd B { get; }
 
+    /// <summary>
+    /// The B end hangs up gracefully, like a pipe server that answers and exits: everything B already wrote
+    /// stays readable by A, which then sees EOF. (<see cref="Drop"/> instead makes A's reads return EOF at
+    /// once, discarding buffered data, which models a dying link, not a clean close.)
+    /// </summary>
+    public void CloseB() => _ba.Writer.Complete();
+
     public void Drop()
     {
         A.Dropped = true;
@@ -633,7 +640,7 @@ public sealed class StreamingTests : IDisposable
                 agent.Start();
                 await agent.ReadAsync(_stop.Token); // the Begin frame
                 await agent.SendAsync(new PrintResultMessage(42, PrintStatus.PrinterNotFound, 0, "No such printer"), 0, _stop.Token);
-                link.Drop();
+                link.CloseB(); // the agent exits right after answering
             });
             return Task.FromResult<Stream>(link.A);
         });
