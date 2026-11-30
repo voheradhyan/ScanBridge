@@ -59,7 +59,7 @@ public:
                         processUserSid().c_str(),
                         threadIsImpersonating() ? "yes" : "no");
 
-            pipe_.connect(kAgentPipeName, 5000);
+            pipe_.connect(kAgentPipeName, 5000, /*verifyServerIsSameUser=*/true);
 
             const uint32_t capabilities =
                 static_cast<uint32_t>(PeerCaps::FlowControl) |

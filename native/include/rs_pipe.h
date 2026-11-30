@@ -341,7 +341,13 @@ public:
     }
 
     /// Connects to \\.\pipe\<name>. Waits up to timeoutMs for a free instance.
-    void connect(const std::wstring& name, DWORD timeoutMs = 5000) {
+    ///
+    /// verifyServerIsSameUser: also require the pipe's server process to run as this process's user.
+    /// Only the RDP plug-in asks for it: it runs inside mstsc next to a never-elevated tray app, so
+    /// the token check always has the access it needs. The TWAIN data source (hardware-verified) and
+    /// the tools keep the old behaviour: a host app and a session agent at different elevation could
+    /// be refused by the check although both are the same user.
+    void connect(const std::wstring& name, DWORD timeoutMs = 5000, bool verifyServerIsSameUser = false) {
         close();
         std::wstring path = L"\\\\.\\pipe\\" + name;
 
@@ -366,7 +372,7 @@ public:
         }
 
         // Before a byte is sent: is the other end really this user's own agent?
-        if (!pipeServerIsSameUser(opened)) {
+        if (verifyServerIsSameUser && !pipeServerIsSameUser(opened)) {
             CloseHandle(opened);
             throw PipeError("refusing to use the pipe: it is not served by this user's own " RS_PRODUCT_A
                             " agent", ERROR_ACCESS_DENIED);
