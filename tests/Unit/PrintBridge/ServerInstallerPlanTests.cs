@@ -9,15 +9,19 @@ public sealed class ServerInstallerPlanTests
 {
     private static InstallOptions Options(bool xpsEnabled = false, bool setDefault = true) =>
         new(Path.Combine("C", "Program Files", "PrintBridge"),
+            Path.Combine("C", "ProgramData", "PrintBridge"),
             Path.Combine("C", "ProgramData", "PrintBridge", "spool"),
             xpsEnabled, setDefault);
 
     [Fact]
-    public void Install_plan_order_is_feature_port_printer_service_eventlog_setting()
+    public void Install_plan_order_is_folders_feature_port_printer_service_eventlog_setting()
     {
         var steps = ServerInstallPlan.ForInstall(Options());
 
         Assert.Collection(steps,
+            s => Assert.Equal(Options().DataDirectory, Assert.IsType<EnsureProtectedDirectory>(s).Path),
+            s => Assert.Equal(Options().BufferDirectory, Assert.IsType<EnsureProtectedDirectory>(s).Path),
+            s => Assert.Equal(Path.Combine(Options().DataDirectory, "logs"), Assert.IsType<EnsureProtectedDirectory>(s).Path),
             s => Assert.Equal("Printing-XPSServices-Features", Assert.IsType<EnableXpsFeature>(s).FeatureName),
             s => Assert.Equal(@"\\.\pipe\PrintBridge.Spool", Assert.IsType<AddSpoolPort>(s).PortName),
             s =>
@@ -50,8 +54,8 @@ public sealed class ServerInstallerPlanTests
         var steps = ServerInstallPlan.ForInstall(Options(xpsEnabled: true));
 
         Assert.DoesNotContain(steps, s => s is EnableXpsFeature);
-        Assert.IsType<AddSpoolPort>(steps[0]);
-        Assert.Equal(5, steps.Count);
+        Assert.IsType<AddSpoolPort>(steps[3]);
+        Assert.Equal(8, steps.Count);
     }
 
     [Fact]
@@ -162,7 +166,7 @@ public sealed class ServerInstallerPlanTests
     [Fact]
     public void Plans_act_only_on_the_PrintBridge_folder_for_an_arbitrary_chosen_folder()
     {
-        var o = new InstallOptions(@"C:\Tools", Path.Combine("C", "spool"), true);
+        var o = new InstallOptions(@"C:\Tools", "C", Path.Combine("C", "spool"), true);
 
         var install = Assert.Single(ServerInstallPlan.ForInstall(o).OfType<InstallService>());
         Assert.EndsWith(@"\PrintBridge", install.InstallDirectory);

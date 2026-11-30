@@ -70,13 +70,12 @@ public static class ServerInstaller
 
             StopServiceAndAgents();
 
-            var options = new InstallOptions(target, BufferDirectory, XpsFeatureEnabled: IsXpsFeatureEnabled());
+            var options = new InstallOptions(target, Paths.Root, BufferDirectory, XpsFeatureEnabled: IsXpsFeatureEnabled());
             foreach (InstallStep step in Plan(options))
             {
                 Execute(step);
             }
 
-            Directory.CreateDirectory(Paths.MachineLogDirectory);
             StartService();
 
             Console.WriteLine();
@@ -105,7 +104,7 @@ public static class ServerInstaller
         }
 
         int problems = 0;
-        var options = new InstallOptions(InstalledDirectory() ?? DefaultInstallDirectory, BufferDirectory,
+        var options = new InstallOptions(InstalledDirectory() ?? DefaultInstallDirectory, Paths.Root, BufferDirectory,
                                          XpsFeatureEnabled: true);
 
         foreach (InstallStep step in UninstallPlan(options))
@@ -136,6 +135,13 @@ public static class ServerInstaller
         {
             case EnableXpsFeature f:
                 EnableXps(f.FeatureName);
+                break;
+
+            case EnsureProtectedDirectory d:
+                bool replaced = ProtectedFolder.EnsureForInstall(d.Path);
+                Console.WriteLine(replaced
+                    ? $"  secured      {d.Path} (replaced a folder that was not ours)"
+                    : $"  secured      {d.Path}");
                 break;
 
             case AddSpoolPort p:

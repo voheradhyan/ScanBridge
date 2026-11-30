@@ -7,6 +7,16 @@ public abstract record InstallStep
     public abstract string Target { get; }
 }
 
+/// <summary>
+/// Makes <paramref name="Path"/> a real folder with a protected SYSTEM + Administrators DACL owned by
+/// Administrators, replacing a junction or a folder a standard user created first (review finding C2).
+/// Runs before anything is written under the data folder.
+/// </summary>
+public sealed record EnsureProtectedDirectory(string Path) : InstallStep
+{
+    public override string Target => Path;
+}
+
 /// <summary>Turns on the XPS Services Windows feature, which carries the in-box XPS v4 driver. Fails the install if it cannot.</summary>
 public sealed record EnableXpsFeature(string FeatureName) : InstallStep
 {
@@ -86,11 +96,13 @@ public sealed record RemoveDirectoryIfEmpty(string Path) : InstallStep
 }
 
 /// <param name="InstallDirectory">Where the service executable is installed.</param>
+/// <param name="DataDirectory">%ProgramData%\PrintBridge: holds the job buffer and the service log; always protected.</param>
 /// <param name="BufferDirectory">The job buffer folder.</param>
 /// <param name="XpsFeatureEnabled">Whether the XPS Services feature is already on; the enable step is skipped if so.</param>
 /// <param name="SetDefaultPrinter">The default for the per-server "make PrintBridge each user's default printer" setting.</param>
 public sealed record InstallOptions(
     string InstallDirectory,
+    string DataDirectory,
     string BufferDirectory,
     bool XpsFeatureEnabled,
     bool SetDefaultPrinter = true);
@@ -142,6 +154,11 @@ public static class ServerInstallPlan
     {
         o = o with { InstallDirectory = NormalizeInstallDirectory(o.InstallDirectory) };
         var steps = new List<InstallStep>();
+
+        // First: nothing may be written under the data folder before it is ours (parent, then children).
+        steps.Add(new EnsureProtectedDirectory(o.DataDirectory));
+        steps.Add(new EnsureProtectedDirectory(o.BufferDirectory));
+        steps.Add(new EnsureProtectedDirectory(Path.Combine(o.DataDirectory, "logs")));
 
         if (!o.XpsFeatureEnabled) steps.Add(new EnableXpsFeature(XpsFeatureName));
         steps.Add(new AddSpoolPort(PortName));

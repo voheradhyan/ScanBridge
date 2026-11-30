@@ -37,6 +37,23 @@ public sealed class PrintService : ServiceBase
     protected override void OnStart(string[] args)
     {
         var paths = new ProductPaths(ProductIdentity.PrintBridge);
+
+        // The data folder must be ours before anything is written to it (and before the log opens in
+        // it): a standard user could have pre-created it, or made a part of it a junction.
+        string? untrusted = null;
+        foreach (string folder in new[] { paths.Root, Path.Combine(paths.Root, "spool"), paths.MachineLogDirectory })
+        {
+            untrusted = ProtectedFolder.RefusalForService(folder);
+            if (untrusted is not null) break;
+        }
+        if (untrusted is not null)
+        {
+            new WindowsEventSink().CaptureFailed(null,
+                $"the PrintBridge data folder cannot be trusted ({untrusted}); the service is not starting. " +
+                "Run the PrintBridge installer again as an administrator to recreate it.");
+            throw new InvalidOperationException("The PrintBridge data folder cannot be trusted: " + untrusted);
+        }
+
         paths.EnsureDirectories(machineWide: true);
         PrintLog.Initialize("printservice", machineWide: true, useEventLog: true);
 
