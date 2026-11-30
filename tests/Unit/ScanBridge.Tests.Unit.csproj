@@ -21,6 +21,7 @@
     <ProjectReference Include="..\..\src\ScanBridge.Common\ScanBridge.Common.csproj" />
     <ProjectReference Include="..\..\src\ScanBridge.Agent\ScanBridge.Agent.csproj" />
     <ProjectReference Include="..\..\src\ScanBridge.Rdp\ScanBridge.Rdp.csproj" />
+    <ProjectReference Include="..\..\src\PrintBridge.Core\PrintBridge.Core.csproj" />
   </ItemGroup>
 
 </Project>

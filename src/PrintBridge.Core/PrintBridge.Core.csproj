@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Protocol and session logic for the PC side. Deliberately free of WPF and System.Printing
+       so it stays testable without a desktop; the printing layer implements IPrinterCatalog. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AssemblyName>PrintBridge.Core</AssemblyName>
+    <RootNamespace>PrintBridge.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ScanBridge.Protocol\ScanBridge.Protocol.csproj" />
+    <ProjectReference Include="..\ScanBridge.Common\ScanBridge.Common.csproj" />
+  </ItemGroup>
+
+</Project>
