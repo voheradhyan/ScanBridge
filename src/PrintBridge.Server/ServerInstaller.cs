@@ -182,8 +182,17 @@ public static class ServerInstaller
                 break;
 
             case RemovePort p:
-                Winspool.DeleteLocalPort(p.PortName);
-                Console.WriteLine($"  removed      port {p.PortName}");
+                try
+                {
+                    Winspool.DeleteLocalPort(p.PortName);
+                    Console.WriteLine($"  removed      port {p.PortName}");
+                }
+                catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode is 1722 or 1062 or 1058)
+                {
+                    // RPC server unavailable / service not active / service disabled: the Print Spooler
+                    // is stopped or disabled, so there is no port to delete through it. Uninstall goes on.
+                    Console.WriteLine($"  skipped      port {p.PortName} (spooler not running)");
+                }
                 break;
 
             case RemoveDirectory d:

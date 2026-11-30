@@ -59,7 +59,7 @@ ScanBridge, scanner to application:
         │
         │  RDP Dynamic Virtual Channel "ScanBridge"  (inside the existing :3389)
         │
-[ ScanBridge-Server.exe --session-agent ]  ──── one per RDP session, runs as the user
+[ ScanBridge.Server.exe --session-agent ]  ──── one per RDP session, runs as the user
         │ named pipe (ACL: one SID, HMAC)
 [ ScanBridge.ds ]  ──── virtual TWAIN Data Source, x86 + x64
         │ TWAIN
@@ -213,7 +213,7 @@ constants, discovery, and the scan path — is in
 printed a page through it on a real server yet. Until the rows above say otherwise, treat
 PrintBridge as untested on hardware.
 
-Everything compiles clean at `/W4` (native) and `TreatWarningsAsErrors` (managed).
+Everything in the suite compiles clean at `/W4` (native) and `TreatWarningsAsErrors` (managed).
 
 ## Command-line reference
 
@@ -228,7 +228,8 @@ RemoteBridge-Server.exe --uninstall             remove both
 RemoteBridge-Server.exe --extract <folder>      write out the two carried engines, installing
                                                 nothing
 
-RemoteBridge-Client.exe                         start the tray application
+RemoteBridge-Client.exe                         start the tray application (once --install
+                                                has run, so it knows where its payload landed)
 RemoteBridge-Client.exe --install [--to <folder>]  install for the current user and start it
 RemoteBridge-Client.exe --uninstall             remove it
 RemoteBridge-Client.exe --enumerate-once        list the scanners this PC can see, then exit
@@ -240,16 +241,26 @@ RemoteBridge-Client.exe --extract <folder>      write out the carried files and 
 
 Installing and removing on the server need administrator rights; the client must not be elevated.
 
-Each server engine can also be run on its own, which is what the setup does for you:
+The two engines are the files `RemoteBridge-Server.exe --extract` writes out,
+`ScanBridge-Server.exe` and `PrintBridge-Server.exe`. The setup runs them for you, and each can
+also be run on its own:
 
 ```
-ScanBridge-Server.exe --install [--to <folder>] | --uninstall | --pair=<code> | --console | --extract <folder>
+ScanBridge-Server.exe --install [--to <folder>] | --uninstall | --console | --extract <folder>
 PrintBridge-Server.exe --install [--to <folder>] | --uninstall | --console
 ```
 
-`--pair=<code>` pairs a session with a PC for ScanBridge's direct-connection fallback, used when the
-RDP channel cannot carry data; get the code from `RemoteBridge-Client.exe --pairing-code`.
 `--console` runs the service in the foreground, for diagnostics.
+
+Once installed, the ScanBridge engine is `%ProgramFiles%\ScanBridge\ScanBridge.Server.exe`.
+It takes one more switch, which is run inside the user's own session:
+
+```
+%ProgramFiles%\ScanBridge\ScanBridge.Server.exe --pair=<code>
+```
+
+`--pair=<code>` pairs a session with a PC for ScanBridge's direct-connection fallback, used when
+the RDP channel cannot carry data; get the code from `RemoteBridge-Client.exe --pairing-code`.
 
 ## Layout
 
@@ -261,7 +272,7 @@ src/
   ScanBridge.Scanner/      TWAIN and WIA backends, DIB → JPEG/PNG codec
   ScanBridge.ScanHost/     sacrificial acquisition process (x86 + x64)
   ScanBridge.Agent/        local agent: protocol endpoint, ScanHost orchestration
-  ScanBridge.SessionAgent/ server side: DVC ⇄ data source relay (a role of ScanBridge-Server.exe)
+  ScanBridge.SessionAgent/ server side: DVC ⇄ data source relay (a role of ScanBridge.Server.exe)
   ScanBridge.Server/       LocalSystem service, spawns session agents
   ScanBridge.Setup/        setup window shared by both installers
   ScanBridge.Client/       WPF tray app; publishes as RemoteBridge-Client.exe, with the x64

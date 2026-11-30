@@ -159,10 +159,10 @@ When that happens the server connects to your PC over the network instead. Two o
 3. Run, pasting the code you were given:
 
    ```
-   ScanBridge.Server.exe --pair=<code>
+   "%ProgramFiles%\ScanBridge\ScanBridge.Server.exe" --pair=<code>
    ```
 
-   (`ScanBridge.Server.exe` is in the folder the server setup installed ScanBridge into.)
+   (`ScanBridge.Server.exe` is in `%ProgramFiles%\ScanBridge`, where the server setup installed it.)
 
 4. Sign out of the server, sign back in, and scan.
 

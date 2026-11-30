@@ -1,7 +1,8 @@
 # ScanBridge: how it is verified, and how the executables are built
 
-Moved out of the README when it became the RemoteBridge Suite product page. Nothing here has
-changed except that the stale file sizes are gone.
+Moved out of the README when it became the RemoteBridge Suite product page. The Verification
+section is carried over verbatim. The second section is reworded to cover both products, and
+the stale file sizes are gone.
 
 ## Verification
 
