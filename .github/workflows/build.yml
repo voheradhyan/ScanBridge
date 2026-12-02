@@ -201,3 +201,14 @@ jobs:
       - name: Check build\dist holds exactly the two suite executables and the client carries all four plugins
         shell: pwsh
         run: .\installer\Check-Dist.ps1
+
+      # The two installers, as a download on the run's summary page ("Artifacts" at the bottom),
+      # so testing a build needs no Windows build machine. Uploaded only after Check-Dist passed,
+      # so a broken dist is never offered. Kept 30 days; a tagged release is the lasting copy.
+      - name: Upload the installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: RemoteBridge-installers
+          path: build/dist/*.exe
+          if-no-files-found: error
+          retention-days: 30
